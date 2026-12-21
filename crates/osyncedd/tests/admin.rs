@@ -598,7 +598,7 @@ async fn starter_vault_zip() {
     let zip = r.bytes().await.unwrap();
     assert_eq!(&zip[..4], b"PK\x03\x04");
     let text = String::from_utf8_lossy(&zip);
-    assert!(text.contains("Mein Handy ue/.obsidian/plugins/o-synced/main.js"));
+    assert!(text.contains("Mein Handy ue/.obsidian/plugins/osynced/main.js"));
     assert!(text.contains("Mein Handy ue/.obsidian/community-plugins.json"));
     assert!(text.contains(&format!("\"server\": \"http://{}\"", s.host)));
     assert!(text.contains("\"token\": \"\""), "no token in the download");

@@ -1,4 +1,4 @@
-// o-synced web interface. Everything is rendered here; the server only serves JSON.
+// osynced web interface. Everything is rendered here; the server only serves JSON.
 // Security: all note content is HTML-escaped before any markup is added; no inline handlers (CSP).
 "use strict";
 
@@ -67,11 +67,11 @@ const TEXTS = {
       "dev.blockSure": "Really block?",
       "dev.title": "Devices",
       "dev.starterTitle": "Set up a phone or a new computer",
-      "dev.starterText": "Downloads an empty Obsidian vault with o-synced already set up. Unzip it, open it as a vault in Obsidian, trust the plugins, then tap “Connect” in the o-synced settings.",
+      "dev.starterText": "Downloads an empty Obsidian vault with osynced already set up. Unzip it, open it as a vault in Obsidian, trust the plugins, then tap “Connect” in the osynced settings.",
       "dev.starterName": "Name of the vault folder",
       "dev.starterDefault": "Notes",
       "dev.starterButton": "Download starter vault",
-      "dev.connectHelp": "<b>Connect a new device:</b> in the Obsidian plugin enter server <code>{origin}</code> and vault <code>{vault}</code>, then click “Connect”. On a computer without Obsidian (Linux/macOS), install and connect the daemon with: <pre class='cmd'>curl -fsSL https://raw.githubusercontent.com/edv-bartl/o-synced-server/main/scripts/install-osyncedd.sh | sh -s -- --server {origin} --dir ~/Notes --vault {vault}</pre> The device shows a link and a code: open the link (or enter the code below) and allow.",
+      "dev.connectHelp": "<b>Connect a new device:</b> in the Obsidian plugin enter server <code>{origin}</code> and vault <code>{vault}</code>, then click “Connect”. On a computer without Obsidian (Linux/macOS), install and connect the daemon with: <pre class='cmd'>curl -fsSL https://raw.githubusercontent.com/edv-bartl/osynced-server/main/scripts/install-osyncedd.sh | sh -s -- --server {origin} --dir ~/Notes --vault {vault}</pre> The device shows a link and a code: open the link (or enter the code below) and allow.",
       "dev.enterCode": "Enter pairing code",
       "th.lastSeen": "Last seen",
       "th.since": "Connected since",
@@ -173,11 +173,11 @@ const TEXTS = {
       "dev.blockSure": "Wirklich sperren?",
       "dev.title": "Geräte",
       "dev.starterTitle": "Handy oder neuen Rechner einrichten",
-      "dev.starterText": "Lädt einen leeren Obsidian-Vault mit fertig eingerichtetem o-synced herunter. Entpacken, in Obsidian als Vault öffnen, Erweiterungen vertrauen, in den o-synced-Einstellungen auf „Verbinden“ tippen.",
+      "dev.starterText": "Lädt einen leeren Obsidian-Vault mit fertig eingerichtetem osynced herunter. Entpacken, in Obsidian als Vault öffnen, Erweiterungen vertrauen, in den osynced-Einstellungen auf „Verbinden“ tippen.",
       "dev.starterName": "Name des Vault-Ordners",
       "dev.starterDefault": "Notizen",
       "dev.starterButton": "Start-Vault herunterladen",
-      "dev.connectHelp": "<b>Neues Gerät verbinden:</b> Im Obsidian-Plugin Server <code>{origin}</code> und Vault <code>{vault}</code> eintragen, dann „Verbinden“. Auf einem Rechner ohne Obsidian (Linux/macOS) den Daemon installieren und verbinden: <pre class='cmd'>curl -fsSL https://raw.githubusercontent.com/edv-bartl/o-synced-server/main/scripts/install-osyncedd.sh | sh -s -- --server {origin} --dir ~/Notizen --vault {vault}</pre> Das Gerät zeigt einen Link und einen Code: Link öffnen (oder Code unten eingeben) und zulassen.",
+      "dev.connectHelp": "<b>Neues Gerät verbinden:</b> Im Obsidian-Plugin Server <code>{origin}</code> und Vault <code>{vault}</code> eintragen, dann „Verbinden“. Auf einem Rechner ohne Obsidian (Linux/macOS) den Daemon installieren und verbinden: <pre class='cmd'>curl -fsSL https://raw.githubusercontent.com/edv-bartl/osynced-server/main/scripts/install-osyncedd.sh | sh -s -- --server {origin} --dir ~/Notizen --vault {vault}</pre> Das Gerät zeigt einen Link und einen Code: Link öffnen (oder Code unten eingeben) und zulassen.",
       "dev.enterCode": "Kopplungscode eingeben",
       "th.lastSeen": "Zuletzt gesehen",
       "th.since": "Verbunden seit",
@@ -289,7 +289,7 @@ function view(html) {
 
 function shell(active, inner) {
   const nav = [["#/", tr("nav.home"), "home"], ["#/devices", tr("nav.devices"), "devices"], ["#/settings", tr("nav.settings"), "settings"]];
-  return `<header><a class="brand" href="#/">o-synced</a><nav>${nav
+  return `<header><a class="brand" href="#/">osynced</a><nav>${nav
     .map(([h, t, k]) => `<a href="${h}" class="${k === active ? "active" : ""}">${t}</a>`)
     .join("")}</nav><button id="logout">${tr("logout")}</button></header><main>${inner}</main>`;
 }
@@ -311,7 +311,7 @@ const fileUrl = (vault, path, rev) => `#/v/${enc(vault)}/f/${enc(path)}${rev ? `
 
 function showLogin(msg) {
   view(`<div class="login panel pad">
-    <h1>o-synced</h1>
+    <h1>osynced</h1>
     <form id="lf" autocomplete="on">
       <input type="password" id="pw" placeholder="${tr("login.pw")}" autocomplete="current-password" autofocus>
       <div class="row" style="margin-top:10px"><button class="primary" type="submit">${tr("login.button")}</button></div>
@@ -606,7 +606,7 @@ function blocks(lines, ctx) {
   };
   while (i < lines.length) {
     const l = lines[i];
-    // o-synced conflict region
+    // osynced conflict region
     if (l.startsWith(CONFLICT) && !l.startsWith(CONFLICT_END)) {
       let end = i;
       while (end < lines.length && !lines[end].startsWith(CONFLICT_END)) end++;

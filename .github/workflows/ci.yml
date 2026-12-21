@@ -1,5 +1,5 @@
 # Tests on every push and pull request; on main and on version tags also the server image
-# (linux/amd64 + linux/arm64, each built natively) to ghcr.io/<owner>/o-synced-server.
+# (linux/amd64 + linux/arm64, each built natively) to ghcr.io/<owner>/osynced-server.
 name: ci
 
 on:
@@ -18,7 +18,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  IMAGE: ghcr.io/${{ github.repository_owner }}/o-synced-server
+  IMAGE: ghcr.io/${{ github.repository_owner }}/osynced-server
 
 jobs:
   test:

@@ -20,31 +20,34 @@ jobs:
       matrix:
         include:
           # Ubuntu 22.04 runners: glibc 2.35, so the binaries also run on older distributions.
-          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu, name: linux-x86_64 }
-          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, name: linux-aarch64 }
-          - { runner: macos-latest, target: aarch64-apple-darwin, name: macos-aarch64 }
-          - { runner: macos-latest, target: x86_64-apple-darwin, name: macos-x86_64 }
+          - { runner: ubuntu-22.04, targets: "x86_64-unknown-linux-gnu", names: "linux-x86_64" }
+          - { runner: ubuntu-22.04-arm, targets: "aarch64-unknown-linux-gnu", names: "linux-aarch64" }
+          # Both macOS builds on one runner: macOS runners are scarce, one job queues less.
+          - { runner: macos-latest, targets: "aarch64-apple-darwin x86_64-apple-darwin", names: "macos-aarch64 macos-x86_64" }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
-      - run: cargo build --locked --release --target ${{ matrix.target }} -p osyncedd -p osynced-server
-      - name: Package
+          key: ${{ matrix.runner }}
+      - name: Build and package
         shell: bash
         run: |
-          mkdir dist
-          for b in osyncedd osynced-server; do
-            cp "target/${{ matrix.target }}/release/$b" "dist/$b-${{ matrix.name }}"
+          set -eu
+          mkdir -p dist
+          read -ra targets <<< "${{ matrix.targets }}"
+          read -ra names <<< "${{ matrix.names }}"
+          for i in "${!targets[@]}"; do
+            t=${targets[$i]}; n=${names[$i]}
+            rustup target add "$t"
+            cargo build --locked --release --target "$t" -p osyncedd -p osynced-server
+            for b in osyncedd osynced-server; do cp "target/$t/release/$b" "dist/$b-$n"; done
           done
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:
-          name: bin-${{ matrix.name }}
+          name: bin-${{ matrix.runner }}
           path: dist/*
 
   release:
@@ -65,7 +68,7 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: sha256sum * > SHA256SUMS && cat SHA256SUMS
-      # Signed build provenance: `gh attestation verify <file> --repo <owner>/o-synced-server`
+      # Signed build provenance: `gh attestation verify <file> --repo <owner>/osynced-server`
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: dist/osynced*
@@ -78,5 +81,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "o-synced $TAG" --generate-notes
+            gh release create "$TAG" dist/* --title "osynced $TAG" --generate-notes
           fi

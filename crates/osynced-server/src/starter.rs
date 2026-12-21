@@ -1,4 +1,4 @@
-//! "Starter vault": an empty Obsidian vault with the o-synced plugin pre-installed and the server URL
+//! "Starter vault": an empty Obsidian vault with the osynced plugin pre-installed and the server URL
 //! filled in, as a ZIP download from the web UI. No token inside: the device pairs via the normal
 //! device flow when the user clicks "Verbinden".
 
@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
 
-// Copy of the built o-synced-plugin (refresh with scripts/update-plugin.sh).
+// Copy of the built osynced-plugin (refresh with scripts/update-plugin.sh).
 const PLUGIN_MAIN: &str = include_str!("../plugin-dist/main.js");
 const PLUGIN_MANIFEST: &str = include_str!("../plugin-dist/manifest.json");
 const PLUGIN_STYLES: &str = include_str!("../plugin-dist/styles.css");
@@ -60,9 +60,9 @@ pub async fn starter_vault(
     let folder = if folder.is_empty() { "Notes".to_string() } else { folder };
     let server = crate::pair::base_url(&headers);
     let data = json!({"settings": {"server": server, "vault": q.vault, "token": "", "deviceName": ""}});
-    let p = format!("{folder}/.obsidian/plugins/o-synced");
+    let p = format!("{folder}/.obsidian/plugins/osynced");
     let files: Vec<(String, Vec<u8>)> = vec![
-        (format!("{folder}/.obsidian/community-plugins.json"), br#"["o-synced"]"#.to_vec()),
+        (format!("{folder}/.obsidian/community-plugins.json"), br#"["osynced"]"#.to_vec()),
         (format!("{p}/main.js"), PLUGIN_MAIN.as_bytes().to_vec()),
         (format!("{p}/manifest.json"), PLUGIN_MANIFEST.as_bytes().to_vec()),
         (format!("{p}/styles.css"), PLUGIN_STYLES.as_bytes().to_vec()),

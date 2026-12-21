@@ -1,4 +1,4 @@
-//! Line-based three-way merge with o-synced's fixed rules (see SPEC.md).
+//! Line-based three-way merge with osynced's fixed rules (see SPEC.md).
 //!
 //! Never merges below line level. Overlapping edits become an inline conflict callout.
 

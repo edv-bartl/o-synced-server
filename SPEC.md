@@ -1,4 +1,4 @@
-# o-synced: Spezifikation
+# osynced: Spezifikation
 
 Einfacher Sync für Obsidian-Vaults und normale Markdown-Ordner. Bewusst mit festen Regeln.
 

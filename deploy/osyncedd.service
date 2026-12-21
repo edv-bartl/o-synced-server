@@ -1,10 +1,10 @@
-# systemd user service for the o-synced daemon. See README, "Als systemd-Benutzerdienst".
+# systemd user service for the osynced daemon. See README, "Als systemd-Benutzerdienst".
 #   1. osyncedd connect ~/Obsidian/main --server https://sync.example.com   (once, interactive)
 #   2. cp deploy/osyncedd.service ~/.config/systemd/user/
 #   3. systemctl --user daemon-reload && systemctl --user enable --now osyncedd
 #   4. sudo loginctl enable-linger $USER     (keeps it running without a login session)
 [Unit]
-Description=o-synced daemon (keeps ~/Obsidian/main in sync)
+Description=osynced daemon (keeps ~/Obsidian/main in sync)
 After=network-online.target
 Wants=network-online.target
 

@@ -1,19 +1,19 @@
 #!/bin/sh
-# Install the o-synced daemon (osyncedd) from the GitHub releases.
+# Install the osynced daemon (osyncedd) from the GitHub releases.
 #
 # Just install the binary to ~/.local/bin:
-#   curl -fsSL https://raw.githubusercontent.com/edv-bartl/o-synced-server/main/scripts/install-osyncedd.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/edv-bartl/osynced-server/main/scripts/install-osyncedd.sh | sh
 #
 # Install, connect a folder (shows a link to approve) and run it as a systemd --user service:
-#   curl -fsSL https://raw.githubusercontent.com/edv-bartl/o-synced-server/main/scripts/install-osyncedd.sh \
+#   curl -fsSL https://raw.githubusercontent.com/edv-bartl/osynced-server/main/scripts/install-osyncedd.sh \
 #     | sh -s -- --server https://sync.example.com --dir ~/Notes --vault main
 #
 # Options:  --server URL   --dir PATH   --vault NAME (default main)   --version vX.Y.Z (default latest)
 #           --no-service   (don't set up the systemd user service)
-# Environment: BIN_DIR (default ~/.local/bin), OSYNCED_REPO (default edv-bartl/o-synced-server)
+# Environment: BIN_DIR (default ~/.local/bin), OSYNCED_REPO (default edv-bartl/osynced-server)
 set -eu
 
-REPO="${OSYNCED_REPO:-edv-bartl/o-synced-server}"
+REPO="${OSYNCED_REPO:-edv-bartl/osynced-server}"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 VERSION=latest
 SERVER=""
@@ -98,7 +98,7 @@ if [ "$SERVICE" = 1 ] && [ "$os" = linux ] && command -v systemctl >/dev/null 2>
   mkdir -p "$(dirname "$unit")"
   cat > "$unit" <<EOF
 [Unit]
-Description=o-synced daemon (keeps $DIR in sync)
+Description=osynced daemon (keeps $DIR in sync)
 After=network-online.target
 Wants=network-online.target
 

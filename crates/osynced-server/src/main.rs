@@ -3,7 +3,7 @@ use osynced_server::{router, store::Store};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "osynced-server", version, about = "o-synced server")]
+#[command(name = "osynced-server", version, about = "osynced server")]
 struct Cli {
     /// Data directory (SQLite database + blobs).
     #[arg(long, env = "OSYNCED_DATA", default_value = "./data")]

@@ -1,4 +1,4 @@
-//! o-synced client engine: syncs a plain folder with an o-synced server.
+//! osynced client engine: syncs a plain folder with an osynced server.
 //!
 //! Thin by design: the server does all merging. The engine only uploads local changes
 //! ("my version, based on rev N"), writes back what the server returns, and applies remote changes.
@@ -408,7 +408,7 @@ fn walk(dir: &Path, f: &mut impl FnMut(&Path)) -> Result<()> {
 
 // ---- pairing ---------------------------------------------------------------------------------
 
-/// Folders connected before the rename to o-synced kept their state in `.osync/`: move it over.
+/// Folders connected before the rename to osynced kept their state in `.osync/`: move it over.
 pub fn migrate_state_dir(root: &Path) -> Result<()> {
     let (old, new) = (root.join(".osync"), root.join(".osynced"));
     if old.is_dir() && !new.exists() {

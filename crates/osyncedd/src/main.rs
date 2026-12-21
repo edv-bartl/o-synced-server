@@ -22,7 +22,7 @@ const RESCAN: Duration = Duration::from_secs(600);
 #[command(
     name = "osyncedd",
     version,
-    about = "o-synced daemon: keeps a folder in sync with an o-synced server",
+    about = "osynced daemon: keeps a folder in sync with an osynced server",
     after_help = "First connect a folder once:  osyncedd connect ~/Notes --server https://sync.example.com\n\
                   Then keep it in sync:         osyncedd run ~/Notes   (e.g. as a systemd --user service)"
 )]

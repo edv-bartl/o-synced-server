@@ -28,7 +28,7 @@ module.exports = __toCommonJS(main_exports);
 
 // src/i18n.ts
 var import_obsidian = require("obsidian");
-var NAME = "o-synced";
+var NAME = "osynced";
 var en = {
   "cmd.sync": "Sync now",
   "cmd.keepThis": "Conflict: keep the block under the cursor",
@@ -255,7 +255,7 @@ var OSync = class extends import_obsidian2.Plugin {
       url: `${server}/oauth/device_authorization`,
       method: "POST",
       contentType: ct,
-      body: form({ client_id: "o-synced-obsidian", device_name: name }),
+      body: form({ client_id: "osynced-obsidian", device_name: name }),
       throw: false
     });
     if (r.status !== 200) {
@@ -276,7 +276,7 @@ var OSync = class extends import_obsidian2.Plugin {
         method: "POST",
         contentType: ct,
         throw: false,
-        body: form({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: d.device_code, client_id: "o-synced-obsidian" })
+        body: form({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: d.device_code, client_id: "osynced-obsidian" })
       });
       if (p.status === 200) {
         const tok = p.json;
@@ -376,7 +376,7 @@ var OSync = class extends import_obsidian2.Plugin {
             for (const p of await this.pull()) paths.add(p);
           } catch (e) {
             ok = false;
-            console.warn("o-synced pull", e);
+            console.warn("osynced pull", e);
           }
         }
         let i = 0;
@@ -389,7 +389,7 @@ var OSync = class extends import_obsidian2.Plugin {
           } catch (e) {
             ok = false;
             this.failed.add(p);
-            console.warn("o-synced push", p, e);
+            console.warn("osynced push", p, e);
             this.log("\u26A0", p, t("log.error", { msg: String(e.message ?? e) }));
           }
         }
@@ -519,7 +519,7 @@ var OSync = class extends import_obsidian2.Plugin {
         try {
           await this.apply(c, dirty);
         } catch (e) {
-          console.warn("o-synced apply", c.path, e);
+          console.warn("osynced apply", c.path, e);
           dirty.push(c.path);
         }
         this.data.lastSeq = c.seq;
@@ -672,11 +672,11 @@ var PairModal = class extends import_obsidian2.Modal {
     contentEl.createDiv({ text: this.code, attr: { style: "font-size:2em;letter-spacing:.12em;text-align:center;font-family:var(--font-monospace);margin:.6em 0" } });
     const p = contentEl.createEl("p", { text: t("pair.notOpened") });
     p.createEl("a", { text: t("pair.openLink"), href: this.url });
-    contentEl.createEl("p", { text: t("pair.waiting"), cls: "o-synced-wait" });
+    contentEl.createEl("p", { text: t("pair.waiting"), cls: "osynced-wait" });
   }
   finish(msg) {
     this.done = true;
-    const w = this.contentEl.querySelector(".o-synced-wait");
+    const w = this.contentEl.querySelector(".osynced-wait");
     if (w) w.textContent = msg;
     window.setTimeout(() => this.close(), 2500);
   }

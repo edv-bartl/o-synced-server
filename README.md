@@ -1,6 +1,6 @@
-# o-synced-server
+# osynced-server
 
-Server und Daemon von o-synced: einfacher Sync für Obsidian-Vaults und normale Markdown-Ordner. Der Server ist die
+Server und Daemon von osynced: einfacher Sync für Obsidian-Vaults und normale Markdown-Ordner. Der Server ist die
 einzige Wahrheit und merged zeilenweise. Konflikte landen als Callout in derselben
 Datei. Konzept und Regeln stehen in [SPEC.md](SPEC.md).
 
@@ -11,7 +11,7 @@ Datei. Konzept und Regeln stehen in [SPEC.md](SPEC.md).
 | `crates/osynced-proto` | gemeinsame API-Typen |
 | `crates/osynced-server/plugin-dist/` | gebaute Kopie des Obsidian-Plugins für die Start-ZIP |
 
-Das Obsidian-Plugin liegt in einem eigenen Projekt: **o-synced-plugin**.
+Das Obsidian-Plugin liegt in einem eigenen Projekt: **osynced-plugin**.
 
 ## Bauen
 
@@ -21,11 +21,11 @@ cargo test                       # Merge-Regeln, Sicherheit, End-to-End mit zwei
 docker buildx build --platform linux/arm64 -f deploy/Dockerfile -t <image> .
 ```
 
-**Neue Plugin-Version in den Server übernehmen** (für die Start-ZIP), mit o-synced-plugin als
+**Neue Plugin-Version in den Server übernehmen** (für die Start-ZIP), mit osynced-plugin als
 Nachbarordner:
 
 ```sh
-scripts/update-plugin.sh            # baut ../o-synced-plugin und kopiert es nach plugin-dist/
+scripts/update-plugin.sh            # baut ../osynced-plugin und kopiert es nach plugin-dist/
 ```
 
 Node wird nur zum Bauen des Plugins gebraucht, nicht für den Server.
@@ -82,14 +82,14 @@ GitHub-Releases, prüft die SHA-256-Summe, verbindet den Ordner und richtet unte
 systemd-Benutzerdienst ein):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/edv-bartl/o-synced-server/main/scripts/install-osyncedd.sh \
-  | sh -s -- --server https://o-synced.example.com --dir ~/Notes --vault main
+curl -fsSL https://raw.githubusercontent.com/edv-bartl/osynced-server/main/scripts/install-osyncedd.sh \
+  | sh -s -- --server https://osynced.example.com --dir ~/Notes --vault main
 ```
 
 Ohne `--server`/`--dir` wird nur das Binary nach `~/.local/bin/osyncedd` installiert.
 
 ```sh
-osyncedd connect ~/Obsidian/main --server https://o-synced.example.com   # einmalig: Link öffnen, zulassen
+osyncedd connect ~/Obsidian/main --server https://osynced.example.com   # einmalig: Link öffnen, zulassen
 osyncedd run ~/Obsidian/main                                            # synchron halten
 osyncedd run ~/Obsidian/main --once                                     # einmal abgleichen und beenden
 ```
@@ -124,7 +124,7 @@ Läuft als normaler Benutzer, ohne root:
 install -Dm755 osyncedd-x86_64-linux ~/.local/bin/osyncedd
 
 # 2. Ordner einmal verbinden (Link im Browser öffnen, Code vergleichen, „Zulassen“)
-~/.local/bin/osyncedd connect ~/Obsidian/main --server https://o-synced.example.com
+~/.local/bin/osyncedd connect ~/Obsidian/main --server https://osynced.example.com
 
 # 3. Dienst einrichten und starten
 install -Dm644 deploy/osyncedd.service ~/.config/systemd/user/osyncedd.service
@@ -147,7 +147,7 @@ anpassen. Mehrere Ordner: die Datei kopieren (z. B. `osyncedd-gesundheit.service
 
 ## Plugin
 
-Siehe o-synced-plugin. Am einfachsten richtet man ein neues Gerät über die Weboberfläche ein:
+Siehe osynced-plugin. Am einfachsten richtet man ein neues Gerät über die Weboberfläche ein:
 **Geräte → Start-Vault herunterladen** liefert einen leeren Vault mit fertig eingerichtetem
 Plugin.
 
@@ -169,7 +169,7 @@ Alles, dessen Pfad eine Komponente mit führendem `.` enthält: `.obsidian/`,
 
 - `.github/workflows/ci.yml`: bei jedem Push `cargo fmt --check`, `clippy -D warnings` und alle
   Tests. Auf `main` und bei Tags `v*` zusätzlich das Server-Image für amd64 und arm64 (jeweils
-  nativ gebaut) nach `ghcr.io/<owner>/o-synced-server` (Tags: `sha-xxxxxxx`, `latest`, Version).
+  nativ gebaut) nach `ghcr.io/<owner>/osynced-server` (Tags: `sha-xxxxxxx`, `latest`, Version).
 - `.github/workflows/release.yml`: bei Tags `v*` die Binaries `osyncedd` und `osynced-server`
   für Linux (x86_64, aarch64; glibc ≥ 2.35) und macOS (aarch64, x86_64) als GitHub-Release
   mit `SHA256SUMS` und dem Installationsskript.

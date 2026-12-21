@@ -8,7 +8,7 @@
 //!    `expired_token`, or 200 `{access_token, token_type: "Bearer"}` exactly once.
 //!
 //! Knowing the user code (it is in the URL) does not give you the token; only the device holds the device code.
-//! The access token is a long-lived o-synced device token (revocable in the web UI); no refresh tokens.
+//! The access token is a long-lived osynced device token (revocable in the web UI); no refresh tokens.
 
 use crate::{
     App,
