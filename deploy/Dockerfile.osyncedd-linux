@@ -1,0 +1,19 @@
+# Cross-compile osyncedd for Linux on any host (no emulation): native toolchain + cross gcc.
+#   docker buildx build -f deploy/Dockerfile.osyncedd-linux --build-arg TARGET=x86_64 --output dist .
+#   docker buildx build -f deploy/Dockerfile.osyncedd-linux --build-arg TARGET=aarch64 --output dist .
+FROM rust:1-slim AS build
+SHELL ["/bin/bash", "-c"]
+ARG TARGET=x86_64
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gcc-${TARGET/_/-}-linux-gnu libc6-dev-$(test "$TARGET" = x86_64 && echo amd64 || echo arm64)-cross \
+    && rm -rf /var/lib/apt/lists/*
+RUN rustup target add ${TARGET}-unknown-linux-gnu
+WORKDIR /src
+COPY . .
+RUN T=${TARGET}-unknown-linux-gnu; U=$(echo $T | tr 'a-z-' 'A-Z_'); \
+    export CARGO_TARGET_${U}_LINKER=${TARGET}-linux-gnu-gcc CC_$(echo $T | tr - _)=${TARGET}-linux-gnu-gcc; \
+    cargo build --release -p osyncedd --target $T && cp target/$T/release/osyncedd /osyncedd-${TARGET}-linux
+
+FROM scratch
+ARG TARGET=x86_64
+COPY --from=build /osyncedd-${TARGET}-linux /

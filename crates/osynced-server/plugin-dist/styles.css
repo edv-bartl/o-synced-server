@@ -1,0 +1,4 @@
+.callout[data-callout="conflict"] {
+  --callout-color: 233, 49, 71;
+  --callout-icon: lucide-git-merge;
+}

@@ -1,0 +1,10 @@
+services:
+  osync:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"   # TLS davor per Reverse Proxy, oder Tailscale
+    volumes:
+      - ./data:/data            # muss für UID 1000 beschreibbar sein

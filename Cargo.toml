@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["crates/osynced-proto", "crates/osynced-server", "crates/osyncedd"]
+
+[workspace.package]
+license = "MIT OR Apache-2.0"
+
+[profile.release]
+lto = true
+strip = true

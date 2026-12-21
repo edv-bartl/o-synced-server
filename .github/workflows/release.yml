@@ -1,0 +1,76 @@
+# On a version tag (vX.Y.Z): build osyncedd and osynced-server for Linux and macOS and publish them
+# as a GitHub release with SHA256SUMS (used by scripts/install-osyncedd.sh).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 runners: glibc 2.35, so the binaries also run on older distributions.
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu, name: linux-x86_64 }
+          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, name: linux-aarch64 }
+          - { runner: macos-14, target: aarch64-apple-darwin, name: macos-aarch64 }
+          - { runner: macos-14, target: x86_64-apple-darwin, name: macos-x86_64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --locked --release --target ${{ matrix.target }} -p osyncedd -p osynced-server
+      - name: Package
+        shell: bash
+        run: |
+          mkdir dist
+          for b in osyncedd osynced-server; do
+            cp "target/${{ matrix.target }}/release/$b" "dist/$b-${{ matrix.name }}"
+          done
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.name }}
+          path: dist/*
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: bin-*
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp scripts/install-osyncedd.sh dist/
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "o-synced $TAG" --generate-notes
+          fi

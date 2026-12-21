@@ -1,0 +1,27 @@
+[package]
+name = "osyncedd"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+futures-util = "0.3.34"
+hex = "0.4.3"
+notify = "9.0.1"
+osynced-proto = { version = "0.1.0", path = "../osynced-proto" }
+reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "query", "rustls"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tokio = { version = "1.55.0", features = ["full"] }
+tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[dev-dependencies]
+osynced-server = { path = "../osynced-server" }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "query", "form"] }
+serde_json = "1.0.157"
+tempfile = "3.27.0"
