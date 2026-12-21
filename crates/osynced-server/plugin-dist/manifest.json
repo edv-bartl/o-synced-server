@@ -1,8 +1,8 @@
 {
   "id": "o-synced",
   "name": "o-synced",
-  "version": "0.2.0",
-  "minAppVersion": "1.5.0",
+  "version": "0.2.2",
+  "minAppVersion": "1.8.7",
   "description": "Simple, opinionated sync with your own o-synced server. Server merges line-wise, conflicts stay inline.",
   "author": "Robert Bartl",
   "isDesktopOnly": false,

@@ -27,6 +27,7 @@ __export(main_exports, {
 module.exports = __toCommonJS(main_exports);
 
 // src/i18n.ts
+var import_obsidian = require("obsidian");
 var NAME = "o-synced";
 var en = {
   "cmd.sync": "Sync now",
@@ -125,11 +126,7 @@ var de = {
 };
 var languages = { en, de };
 function detect() {
-  let lang = "en";
-  try {
-    lang = window.localStorage.getItem("language") || "en";
-  } catch {
-  }
+  const lang = (0, import_obsidian.getLanguage)() || "en";
   return languages[lang] ? lang : languages[lang.split("-")[0]] ? lang.split("-")[0] : "en";
 }
 var current = languages[detect()];
@@ -139,7 +136,7 @@ function t(key, vars = {}) {
 }
 
 // src/main.ts
-var import_obsidian = require("obsidian");
+var import_obsidian2 = require("obsidian");
 var DEBOUNCE_MS = 2e3;
 var POLL_MS = 3e4;
 var MARK = "> [!conflict]";
@@ -152,7 +149,7 @@ async function sha256(data) {
   const d = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
 }
-var OSync = class extends import_obsidian.Plugin {
+var OSync = class extends import_obsidian2.Plugin {
   constructor() {
     super(...arguments);
     this.queue = /* @__PURE__ */ new Set();
@@ -205,11 +202,11 @@ var OSync = class extends import_obsidian.Plugin {
         this.schedule(f.path);
         this.schedule(old);
       }));
-      this.start();
+      void this.start();
     });
     this.registerInterval(window.setInterval(() => this.requestPull(), POLL_MS));
-    this.registerDomEvent(document, "visibilitychange", () => {
-      if (document.visibilityState === "visible") {
+    this.registerDomEvent(activeDocument, "visibilitychange", () => {
+      if (activeDocument.visibilityState === "visible") {
         this.connectWs();
         this.requestPull();
       }
@@ -247,14 +244,14 @@ var OSync = class extends import_obsidian.Plugin {
   async pair() {
     const server = this.server();
     if (!/^https:\/\//.test(server) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(server)) {
-      new import_obsidian.Notice(t("notice.needHttps"));
+      new import_obsidian2.Notice(t("notice.needHttps"));
       return;
     }
-    const platform = import_obsidian.Platform.isIosApp ? "iOS" : import_obsidian.Platform.isAndroidApp ? "Android" : import_obsidian.Platform.isMacOS ? "Mac" : import_obsidian.Platform.isWin ? "Windows" : "Linux";
+    const platform = import_obsidian2.Platform.isIosApp ? "iOS" : import_obsidian2.Platform.isAndroidApp ? "Android" : import_obsidian2.Platform.isMacOS ? "Mac" : import_obsidian2.Platform.isWin ? "Windows" : "Linux";
     const name = `Obsidian ${this.app.vault.getName()} (${platform})`;
     const form = (o) => new URLSearchParams(o).toString();
     const ct = "application/x-www-form-urlencoded";
-    const r = await (0, import_obsidian.requestUrl)({
+    const r = await (0, import_obsidian2.requestUrl)({
       url: `${server}/oauth/device_authorization`,
       method: "POST",
       contentType: ct,
@@ -262,7 +259,7 @@ var OSync = class extends import_obsidian.Plugin {
       throw: false
     });
     if (r.status !== 200) {
-      new import_obsidian.Notice(t("notice.serverStatus", { status: r.status }));
+      new import_obsidian2.Notice(t("notice.serverStatus", { status: r.status }));
       return;
     }
     const d = r.json;
@@ -274,7 +271,7 @@ var OSync = class extends import_obsidian.Plugin {
     for (; ; ) {
       await sleep(interval);
       if (modal.closedByUser) return;
-      const p = await (0, import_obsidian.requestUrl)({
+      const p = await (0, import_obsidian2.requestUrl)({
         url: `${server}/oauth/token`,
         method: "POST",
         contentType: ct,
@@ -346,7 +343,7 @@ var OSync = class extends import_obsidian.Plugin {
   requestPull() {
     if (!this.configured()) return;
     this.pullWanted = true;
-    this.kick();
+    void this.kick();
   }
   async fullSync() {
     if (!this.configured()) return;
@@ -409,7 +406,7 @@ var OSync = class extends import_obsidian.Plugin {
   // ---- server --------------------------------------------------------------------------
   async api(method, path, query, body) {
     const qs = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)])).toString();
-    const r = await (0, import_obsidian.requestUrl)({
+    const r = await (0, import_obsidian2.requestUrl)({
       url: `${this.server()}${path}${qs ? "?" + qs : ""}`,
       method,
       headers: { Authorization: `Bearer ${this.data.settings.token}` },
@@ -429,7 +426,7 @@ var OSync = class extends import_obsidian.Plugin {
   // ---- local files ---------------------------------------------------------------------
   async readLocal(path) {
     const f = this.app.vault.getAbstractFileByPath(path);
-    if (f instanceof import_obsidian.TFile) return this.app.vault.readBinary(f);
+    if (f instanceof import_obsidian2.TFile) return this.app.vault.readBinary(f);
     return null;
   }
   /** Write only if the file still has hash `expected` (null = missing). Returns false otherwise. */
@@ -438,7 +435,7 @@ var OSync = class extends import_obsidian.Plugin {
     const curHash = cur ? await sha256(cur) : null;
     if (curHash !== expected && curHash !== await sha256(data)) return false;
     const f = this.app.vault.getAbstractFileByPath(path);
-    if (f instanceof import_obsidian.TFile) {
+    if (f instanceof import_obsidian2.TFile) {
       if (isText(path)) await this.app.vault.modify(f, new TextDecoder().decode(data));
       else await this.app.vault.modifyBinary(f, data);
     } else {
@@ -453,7 +450,7 @@ var OSync = class extends import_obsidian.Plugin {
     for (const part of dir.split("/")) {
       cur = cur ? `${cur}/${part}` : part;
       const f = this.app.vault.getAbstractFileByPath(cur);
-      if (!(f instanceof import_obsidian.TFolder)) await this.app.vault.createFolder(cur);
+      if (!(f instanceof import_obsidian2.TFolder)) await this.app.vault.createFolder(cur);
     }
   }
   // ---- sync ----------------------------------------------------------------------------
@@ -479,10 +476,10 @@ var OSync = class extends import_obsidian.Plugin {
           const data = await this.blob(r.hash);
           if (!await this.writeLocal(path, data, hash)) return "retry";
           if (r.stale) {
-            new import_obsidian.Notice(t("notice.stale", { path }));
+            new import_obsidian2.Notice(t("notice.stale", { path }));
             this.log("\u2913", path, t("log.stale"));
           } else if (r.conflicts > 0) {
-            new import_obsidian.Notice(t("notice.conflict", { path }));
+            new import_obsidian2.Notice(t("notice.conflict", { path }));
             this.log("\u26A0", path, t("log.conflict"));
           } else {
             this.log("\u2195", path, t("log.merged"));
@@ -499,7 +496,7 @@ var OSync = class extends import_obsidian.Plugin {
         } else if (r.hash) {
           if (!await this.writeLocal(path, await this.blob(r.hash), null)) return "retry";
           this.data.files[path] = { rev: r.rev, hash: r.hash };
-          new import_obsidian.Notice(t("notice.restored", { path }));
+          new import_obsidian2.Notice(t("notice.restored", { path }));
           this.log("\u21BA", path, t("log.restored"));
         }
       }
@@ -532,7 +529,7 @@ var OSync = class extends import_obsidian.Plugin {
     return dirty;
   }
   async apply(c, dirty) {
-    if (isIgnored(c.path) || c.path !== (0, import_obsidian.normalizePath)(c.path) || c.path.split("/").includes("..")) return;
+    if (isIgnored(c.path) || c.path !== (0, import_obsidian2.normalizePath)(c.path) || c.path.split("/").includes("..")) return;
     const st = this.data.files[c.path];
     if (st && st.rev >= c.rev) return;
     const cur = await this.readLocal(c.path);
@@ -548,7 +545,7 @@ var OSync = class extends import_obsidian.Plugin {
     }
     if (c.hash === null) {
       const f = this.app.vault.getAbstractFileByPath(c.path);
-      if (f instanceof import_obsidian.TFile) await this.app.fileManager.trashFile(f);
+      if (f instanceof import_obsidian2.TFile) await this.app.fileManager.trashFile(f);
       this.data.files[c.path] = { rev: c.rev, hash: null };
       this.log("\u2715", c.path, t("log.remoteDeleted"));
       this.runDown.push(c.path);
@@ -621,13 +618,13 @@ function resolveLines(lines, cursor, mode) {
 function resolveConflict(editor, mode) {
   const res = resolveLines(editor.getValue().split("\n"), editor.getCursor().line, mode);
   if (typeof res === "string") {
-    new import_obsidian.Notice(`${NAME}: ${res}`);
+    new import_obsidian2.Notice(`${NAME}: ${res}`);
     return;
   }
   const last = editor.lastLine();
   editor.replaceRange(res.join("\n"), { line: 0, ch: 0 }, { line: last, ch: editor.getLine(last).length });
 }
-var OSyncSettings = class extends import_obsidian.PluginSettingTab {
+var OSyncSettings = class extends import_obsidian2.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -636,31 +633,31 @@ var OSyncSettings = class extends import_obsidian.PluginSettingTab {
     const { containerEl } = this;
     const s = this.plugin.data.settings;
     containerEl.empty();
-    new import_obsidian.Setting(containerEl).setName(t("settings.server")).setDesc(t("settings.serverDesc")).addText((t2) => t2.setValue(s.server).onChange(async (v) => {
+    new import_obsidian2.Setting(containerEl).setName(t("settings.server")).setDesc(t("settings.serverDesc")).addText((t2) => t2.setValue(s.server).onChange(async (v) => {
       s.server = v.trim();
       await this.plugin.saveData(this.plugin.data);
     }));
-    new import_obsidian.Setting(containerEl).setName(t("settings.vault")).setDesc(t("settings.vaultDesc")).addText((t2) => t2.setValue(s.vault).onChange(async (v) => {
+    new import_obsidian2.Setting(containerEl).setName(t("settings.vault")).setDesc(t("settings.vaultDesc")).addText((t2) => t2.setValue(s.vault).onChange(async (v) => {
       s.vault = v.trim();
       await this.plugin.saveData(this.plugin.data);
     }));
     if (s.token) {
-      new import_obsidian.Setting(containerEl).setName(t("settings.connected")).setDesc(t("settings.connectedDesc", { device: s.deviceName || t("settings.thisDevice"), status: this.plugin.statusText })).addButton((b) => b.setButtonText(t("settings.syncNow")).onClick(() => {
+      new import_obsidian2.Setting(containerEl).setName(t("settings.connected")).setDesc(t("settings.connectedDesc", { device: s.deviceName || t("settings.thisDevice"), status: this.plugin.statusText })).addButton((b) => b.setButtonText(t("settings.syncNow")).onClick(() => {
         void this.plugin.fullSync();
-        new import_obsidian.Notice(t("notice.syncing"));
-      })).addButton((b) => b.setButtonText(t("settings.disconnect")).setWarning().onClick(async () => {
+        new import_obsidian2.Notice(t("notice.syncing"));
+      })).addButton((b) => b.setButtonText(t("settings.disconnect")).setClass("mod-warning").onClick(async () => {
         await this.plugin.unpair();
         this.display();
       }));
     } else {
-      new import_obsidian.Setting(containerEl).setName(t("settings.connect")).setDesc(t("settings.connectDesc")).addButton((b) => b.setButtonText(t("settings.connectButton")).setCta().onClick(async () => {
+      new import_obsidian2.Setting(containerEl).setName(t("settings.connect")).setDesc(t("settings.connectDesc")).addButton((b) => b.setButtonText(t("settings.connectButton")).setCta().onClick(async () => {
         await this.plugin.pair();
         this.display();
       }));
     }
   }
 };
-var PairModal = class extends import_obsidian.Modal {
+var PairModal = class extends import_obsidian2.Modal {
   constructor(app, url, code) {
     super(app);
     this.url = url;
@@ -672,7 +669,7 @@ var PairModal = class extends import_obsidian.Modal {
     const { contentEl } = this;
     contentEl.createEl("h3", { text: t("pair.title") });
     contentEl.createEl("p", { text: t("pair.intro") });
-    contentEl.createEl("div", { text: this.code, attr: { style: "font-size:2em;letter-spacing:.12em;text-align:center;font-family:var(--font-monospace);margin:.6em 0" } });
+    contentEl.createDiv({ text: this.code, attr: { style: "font-size:2em;letter-spacing:.12em;text-align:center;font-family:var(--font-monospace);margin:.6em 0" } });
     const p = contentEl.createEl("p", { text: t("pair.notOpened") });
     p.createEl("a", { text: t("pair.openLink"), href: this.url });
     contentEl.createEl("p", { text: t("pair.waiting"), cls: "o-synced-wait" });
@@ -688,7 +685,7 @@ var PairModal = class extends import_obsidian.Modal {
     this.contentEl.empty();
   }
 };
-var ActivityModal = class extends import_obsidian.Modal {
+var ActivityModal = class extends import_obsidian2.Modal {
   constructor(app, plugin) {
     super(app);
     this.plugin = plugin;
@@ -701,13 +698,13 @@ var ActivityModal = class extends import_obsidian.Modal {
       contentEl.createEl("p", { text: t("activity.empty") });
       return;
     }
-    const list = contentEl.createEl("div", { attr: { style: "max-height:60vh;overflow:auto;font-size:var(--font-ui-small)" } });
+    const list = contentEl.createDiv({ attr: { style: "max-height:60vh;overflow:auto;font-size:var(--font-ui-small)" } });
     for (const a of this.plugin.activity) {
-      const row = list.createEl("div", { attr: { style: "display:flex;gap:8px;padding:3px 0;border-bottom:1px solid var(--background-modifier-border)" } });
-      row.createEl("span", { text: new Date(a.t).toLocaleTimeString(), attr: { style: "color:var(--text-muted);min-width:5.5em" } });
-      row.createEl("span", { text: a.icon, attr: { style: "min-width:1.2em" } });
-      const name = row.createEl("span", { text: a.path, attr: { style: "flex:1;overflow-wrap:anywhere" } });
-      if (a.note) name.createEl("div", { text: a.note, attr: { style: "color:var(--text-muted)" } });
+      const row = list.createDiv({ attr: { style: "display:flex;gap:8px;padding:3px 0;border-bottom:1px solid var(--background-modifier-border)" } });
+      row.createSpan({ text: new Date(a.t).toLocaleTimeString(), attr: { style: "color:var(--text-muted);min-width:5.5em" } });
+      row.createSpan({ text: a.icon, attr: { style: "min-width:1.2em" } });
+      const name = row.createSpan({ text: a.path, attr: { style: "flex:1;overflow-wrap:anywhere" } });
+      if (a.note) name.createDiv({ text: a.note, attr: { style: "color:var(--text-muted)" } });
     }
     contentEl.createEl("p", { text: t("activity.legend"), cls: "setting-item-description" });
   }
