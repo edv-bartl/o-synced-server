@@ -28,6 +28,7 @@ const TEXTS = {
       "login.tooMany": "Too many failed attempts, please try again later.",
       "login.wrong": "Wrong password.",
       "files": "{n} files",
+      "file1": "1 file",
       "noData": "No data yet. Connect the plugin or the daemon, see <a href=\"#/devices\">Devices</a>.",
       "tag.deleted": "deleted",
       "tag.merged": "merged",
@@ -119,7 +120,14 @@ const TEXTS = {
       "set.pruned": "{n} old versions deleted.",
       "set.pwMismatch": "The two new passwords don't match.",
       "set.pwChanged": "Password changed. All other sessions have been signed out.",
-      "error": "Error:"
+      "error": "Error:",
+      "vault.empty": "empty",
+      "vault.new": "New vault",
+      "vault.namePh": "name, e.g. work",
+      "vault.nameRule": "Letters, digits, - and _ (this is the name devices connect with; it can't be changed later).",
+      "vault.create": "Create",
+      "search.allVaults": "All vaults",
+      "dev.starterVault": "Vault"
   },
   de: {
       "never": "nie",
@@ -136,6 +144,7 @@ const TEXTS = {
       "login.tooMany": "Zu viele Fehlversuche, bitte später erneut versuchen.",
       "login.wrong": "Passwort falsch.",
       "files": "{n} Dateien",
+      "file1": "1 Datei",
       "noData": "Noch keine Daten. Verbinde Plugin oder Daemon, siehe <a href=\"#/devices\">Geräte</a>.",
       "tag.deleted": "gelöscht",
       "tag.merged": "gemerged",
@@ -225,7 +234,13 @@ const TEXTS = {
       "set.pruned": "{n} alte Versionen gelöscht.",
       "set.pwMismatch": "Die beiden neuen Passwörter stimmen nicht überein.",
       "set.pwChanged": "Passwort geändert. Alle anderen Sitzungen wurden abgemeldet.",
-      "error": "Fehler:"
+      "error": "Fehler:",
+      "vault.empty": "leer",
+      "vault.new": "Neuer Vault",
+      "vault.namePh": "Name, z. B. arbeit",
+      "vault.nameRule": "Buchstaben, Ziffern, - und _ (mit diesem Namen verbinden sich die Geräte; er lässt sich später nicht ändern).",
+      "vault.create": "Anlegen",
+      "search.allVaults": "Alle Vaults"
   },
 };
 const LANG = (navigator.languages || [navigator.language || "en"]).map((l) => l.slice(0, 2)).find((l) => TEXTS[l]) || "en";
@@ -252,6 +267,8 @@ function when(ts) {
 }
 const fullDate = (ts) => (ts ? new Date(ts * 1000).toLocaleString() : "");
 const whenHtml = (ts) => `<span title="${esc(fullDate(ts))}">${esc(when(ts))}</span>`;
+
+const filesText = (n) => (n === 1 ? tr("file1") : tr("files", { n }));
 
 function size(n) {
   if (n < 1024) return `${n} B`;
@@ -343,19 +360,26 @@ async function showOverview() {
   const o = await api("GET", "/admin/api/overview");
   cache.search = o.search;
   cache.vaults = o.vaults.map((v) => v.name);
-  const vaults = o.vaults.length
-    ? o.vaults.map((v) => `<a class="card panel" href="#/v/${enc(v.name)}"><b>${esc(v.name)}</b>
-        <div class="muted small">${tr("files", { n: v.files })} · ${whenHtml(v.changed_at)}</div></a>`).join("")
-    : `<div class="panel pad muted">${tr("noData")}</div>`;
+  const cards = o.vaults.map((v) => `<a class="card panel" href="#/v/${enc(v.name)}"><b>${esc(v.name)}</b>
+      <div class="muted small">${filesText(v.files)} · ${esc(size(v.size))}</div>
+      <div class="muted small">${v.changed_at ? whenHtml(v.changed_at) : esc(tr("vault.empty"))}</div></a>`).join("");
+  const newVault = `<form id="nv" class="card panel" style="display:flex;flex-direction:column;gap:8px">
+      <b>${tr("vault.new")}</b>
+      <input type="text" id="nvn" placeholder="${tr("vault.namePh")}" maxlength="64" pattern="[A-Za-z0-9_\\-]+" required title="${tr("vault.nameRule")}">
+      <div class="row"><button class="primary" type="submit">${tr("vault.create")}</button></div>
+      <div class="err" id="nverr"></div></form>`;
   const recent = o.recent.map((c) => `<tr>
       <td>${c.deleted ? `<span class="muted">${esc(c.path)}</span>` : `<a href="${fileUrl(c.vault, c.path)}">${esc(c.path)}</a>`}
         ${c.deleted ? `<span class="tag red">${tr("tag.deleted")}</span>` : ""}${c.merged ? `<span class="tag">${tr("tag.merged")}</span>` : ""}</td>
       <td class="muted">${esc(c.vault)}</td><td>${esc(c.device)}</td><td class="muted">${whenHtml(c.at)}</td></tr>`).join("");
+  const sel = `font:inherit;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--text)`;
   const search = o.vaults.length ? `<form id="os" class="row" style="margin-bottom:16px">
       <input type="search" id="oq" placeholder="${o.search === "off" ? tr("search.namesOnly") : tr("search.notes")}" autofocus>
-      ${o.vaults.length > 1 ? `<select id="ov" style="font:inherit;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--text)">${o.vaults.map((v) => `<option>${esc(v.name)}</option>`).join("")}</select>` : ""}
+      ${o.vaults.length > 1 ? `<select id="ov" style="${sel}"><option value="">${tr("search.allVaults")}</option>${o.vaults.map((v) => `<option value="${esc(v.name)}">${esc(v.name)}</option>`).join("")}</select>` : ""}
       <button class="primary" type="submit">${tr("search.button")}</button></form>` : "";
-  view(shell("home", `<h1>${tr("nav.home")}</h1>${search}<div class="cards">${vaults}</div>
+  view(shell("home", `<h1>${tr("nav.home")}</h1>${search}
+    ${o.vaults.length ? "" : `<div class="panel pad muted" style="margin-bottom:12px">${tr("noData")}</div>`}
+    <div class="cards">${cards}${newVault}</div>
     <h2>${tr("recent")}</h2>
     <div class="panel scroll"><table><thead><tr><th>${tr("th.file")}</th><th>${tr("th.vault")}</th><th>${tr("th.device")}</th><th>${tr("th.when")}</th></tr></thead>
     <tbody>${recent || `<tr><td colspan="4" class="muted">${tr("noChanges")}</td></tr>`}</tbody></table></div>`));
@@ -363,8 +387,59 @@ async function showOverview() {
   document.getElementById("os")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const q = document.getElementById("oq").value.trim();
-    const v = document.getElementById("ov")?.value || o.vaults[0].name;
-    if (q) location.hash = `#/v/${enc(v)}/s/${enc(q)}`;
+    const v = o.vaults.length > 1 ? document.getElementById("ov").value : o.vaults[0].name;
+    if (q) location.hash = v ? `#/v/${enc(v)}/s/${enc(q)}` : `#/search/${enc(q)}`;
+  });
+  document.getElementById("nv").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = document.getElementById("nverr");
+    try {
+      await api("POST", "/admin/api/vaults", { name: document.getElementById("nvn").value.trim() });
+      await showOverview();
+    } catch (x) {
+      if (x instanceof AuthError) return showLogin(tr("sessionExpired"));
+      err.textContent = x.message;
+    }
+  });
+}
+
+/** Search across all vaults; every hit is labelled with its vault. */
+async function showSearchAll(q) {
+  const mode = cache.search === "index" ? store.get("osynced.searchMode", "exact") : "exact";
+  const r = await api("GET", `/admin/api/search?q=${enc(q)}&mode=${mode}`);
+  cache.search = r.search;
+  const vtag = (v) => `<span class="tag">${esc(v)}</span>`;
+  const head = (label, n) => `<div class="pad small muted" style="padding:8px 14px;border-bottom:1px solid var(--line)"><b>${label}</b> · ${n}</div>`;
+  const none = `<div class="pad small muted" style="padding:8px 14px;border-bottom:1px solid var(--line)">${tr("none")}</div>`;
+  const names = r.names.map((f) => `<a class="item" href="${fileUrl(f.vault, f.path)}"><span class="name">📄 ${esc(f.path)} ${vtag(f.vault)}</span>
+      <span class="meta">${esc(f.device)} · ${esc(when(f.at))}</span></a>`).join("");
+  const content = r.content.map((c) => `<a class="item" href="${fileUrl(c.vault, c.path)}" style="display:block">
+      <div class="name">📄 ${esc(c.path)} ${vtag(c.vault)}</div>
+      <div class="meta" style="white-space:normal;margin-top:2px">${snippet(c.snippet)}</div></a>`).join("");
+  const rows = [head(tr("search.names"), r.names.length), names || none];
+  if (r.search !== "off") rows.push(head(tr("search.content"), `${r.content.length}${r.content.length === 50 ? "+" : ""}`), content || none);
+  view(shell("home", `<div class="crumbs"><a href="#/">${tr("nav.home")}</a> / ${tr("search.allVaults")}</div>
+    <div class="row" style="margin-bottom:12px">${modeSwitch()}<input type="search" id="q" value="${esc(q)}" placeholder="${tr("search.notes")}"></div>
+    <div class="panel list">${rows.join("")}</div>`));
+  bindShell();
+  document.querySelectorAll("[data-smode]").forEach((b) => b.addEventListener("click", () => {
+    store.set("osynced.searchMode", b.dataset.smode);
+    showSearchAll(q).catch(fail);
+  }));
+  const qi = document.getElementById("q");
+  let t;
+  qi.addEventListener("input", () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const v = qi.value.trim();
+      if (!v) return;
+      history.replaceState(null, "", `#/search/${enc(v)}`);
+      showSearchAll(v).then(() => {
+        const n = document.getElementById("q");
+        n.focus();
+        n.setSelectionRange(n.value.length, n.value.length);
+      }).catch(fail);
+    }, 250);
   });
 }
 
@@ -408,7 +483,7 @@ async function showVault(vault, dir, q) {
     }
     rows = [...folders.entries()].sort(([a], [b]) => a.localeCompare(b, "de")).map(([name, v]) =>
       `<a class="item" href="#/v/${enc(vault)}/d/${enc(prefix + name)}"><span class="name">📁 ${esc(name)}</span>
-        <span class="meta">${tr("files", { n: v.n })} · ${esc(when(v.at))}</span></a>`)
+        <span class="meta">${filesText(v.n)} · ${esc(when(v.at))}</span></a>`)
       .concat(here.map((f) => fileRow(vault, f, f.path.slice(prefix.length))));
   }
   const crumbs = [`<a href="#/v/${enc(vault)}">${esc(vault)}</a>`];
@@ -702,27 +777,38 @@ function list(items, ctx) {
 
 async function showDevices() {
   const devs = await api("GET", "/admin/api/devices");
-  if (!cache.vaults) cache.vaults = (await api("GET", "/admin/api/overview")).vaults.map((v) => v.name);
-  const vault = cache.vaults[0] || "main";
   const origin = location.origin;
+  cache.vaults = (await api("GET", "/admin/api/overview")).vaults.map((v) => v.name);
+  const vaults = cache.vaults.length ? cache.vaults : ["main"];
+  const vault = vaults[0];
+  const sel = `font:inherit;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--text)`;
+  const help = (v) => tr("dev.connectHelp", { origin: esc(origin), vault: esc(v), vaultArg: v === "main" ? "" : ` --vault ${esc(v)}` });
   const rows = devs.map((d) => `<tr><td><b>${esc(d.name)}</b></td><td>${whenHtml(d.last_seen)}</td>
       <td class="muted">${esc(fullDate(d.created_at))}</td><td>${d.changes}</td>
       <td style="text-align:right"><button class="danger" data-del="${esc(d.name)}">${tr("dev.block")}</button></td></tr>`).join("");
   view(shell("devices", `<h1>${tr("dev.title")}</h1>
     <div class="panel pad" style="margin-bottom:16px"><b>${tr("dev.starterTitle")}</b>
       <p class="small muted" style="margin:6px 0 10px">${tr("dev.starterText")}</p>
-      <form id="sv" class="row"><input type="text" id="svn" value="${tr("dev.starterDefault")}" maxlength="64" style="max-width:220px" aria-label="${tr("dev.starterName")}">
+      <form id="sv" class="row"><select id="svv" style="${sel}" aria-label="${tr("dev.starterVault")}">${vaults.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select>
+        <input type="text" id="svn" value="${esc(vault)}" maxlength="64" style="max-width:220px" aria-label="${tr("dev.starterName")}">
         <button class="primary" type="submit">${tr("dev.starterButton")}</button></form></div>
-    <div class="panel pad small" style="margin-bottom:16px">${tr("dev.connectHelp", { origin: esc(origin), vault: esc(vault), vaultArg: vault === "main" ? "" : ` --vault ${esc(vault)}` })}
+    <div class="panel pad small" style="margin-bottom:16px"><div id="chelp">${help(vault)}</div>
       <div class="row" style="margin-top:10px"><a class="btn" href="#/pair">${tr("dev.enterCode")}</a></div></div>
     <div class="panel scroll"><table><thead><tr><th>${tr("th.device")}</th><th>${tr("th.lastSeen")}</th><th>${tr("th.since")}</th><th>${tr("th.changes")}</th><th></th></tr></thead>
     <tbody>${rows || `<tr><td colspan="5" class="muted">${tr("noDevices")}</td></tr>`}</tbody></table></div>`));
   bindShell();
+  // The folder name follows the chosen vault until the user types an own one.
+  const svv = document.getElementById("svv"), svn = document.getElementById("svn");
+  let nameTouched = false;
+  svn.addEventListener("input", () => { nameTouched = true; });
+  svv.addEventListener("change", () => {
+    if (!nameTouched) svn.value = svv.value;
+    document.getElementById("chelp").innerHTML = help(svv.value);
+  });
   document.getElementById("sv").addEventListener("submit", (e) => {
     e.preventDefault();
-    const name = document.getElementById("svn").value.trim() || tr("dev.starterDefault");
-    const vault = cache.vaults?.[0] || "main";
-    location.href = `/admin/api/starter-vault?vault=${enc(vault)}&name=${enc(name)}`;
+    const name = svn.value.trim() || svv.value;
+    location.href = `/admin/api/starter-vault?vault=${enc(svv.value)}&name=${enc(name)}`;
   });
   document.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
     const name = b.dataset.del;
@@ -928,6 +1014,7 @@ async function route() {
     if ((m = h.match(/^\/v\/([^/]+)\/f\/(.+?)(?:@(\d+))?$/))) return await showFile(m[1], m[2], m[3] ? Number(m[3]) : 0);
     if ((m = h.match(/^\/v\/([^/]+)\/d\/(.+)$/))) return await showVault(m[1], m[2]);
     if ((m = h.match(/^\/v\/([^/]+)\/s\/(.+)$/))) return await showVault(m[1], "", m[2]);
+    if ((m = h.match(/^\/search\/(.+)$/))) return await showSearchAll(m[1]);
     if ((m = h.match(/^\/v\/([^/]+)$/))) return await showVault(m[1], "");
     location.hash = "#/";
   } catch (x) {

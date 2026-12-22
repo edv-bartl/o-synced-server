@@ -119,6 +119,7 @@ impl Store {
                merged INTEGER NOT NULL, created_at INTEGER NOT NULL);
              CREATE INDEX IF NOT EXISTS revisions_path ON revisions (vault, path, rev);
              CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS vaults (name TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS texts (
                vault TEXT NOT NULL, path TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (vault, path));
              CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
@@ -432,16 +433,54 @@ impl Store {
 
     // ---- web UI queries ------------------------------------------------------------------
 
-    /// (vault, live files, last change time)
-    pub fn vaults(&self) -> Result<Vec<(String, u64, i64)>> {
+    /// All vaults: created in the web UI or by a first upload.
+    pub fn vaults(&self) -> Result<Vec<VaultInfo>> {
         let db = self.db.lock().unwrap();
         let mut st = db.prepare(
-            "SELECT f.vault, SUM(f.hash IS NOT NULL), MAX(r.created_at)
-             FROM files f JOIN revisions r ON r.seq = f.seq GROUP BY f.vault ORDER BY f.vault",
+            "SELECT v.name,
+                    COALESCE(SUM(f.hash IS NOT NULL), 0),
+                    COALESCE(SUM(CASE WHEN f.hash IS NOT NULL THEN f.size END), 0),
+                    MAX(r.created_at)
+             FROM (SELECT name FROM vaults UNION SELECT DISTINCT vault FROM files) v
+             LEFT JOIN files f ON f.vault = v.name
+             LEFT JOIN revisions r ON r.seq = f.seq
+             GROUP BY v.name ORDER BY v.name",
         )?;
-        let rows =
-            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<std::result::Result<_, _>>()?;
+        let rows = st
+            .query_map([], |r| {
+                Ok(VaultInfo { name: r.get(0)?, files: r.get(1)?, size: r.get(2)?, changed_at: r.get(3)? })
+            })?
+            .collect::<std::result::Result<_, _>>()?;
         Ok(rows)
+    }
+
+    /// Create an empty vault (devices can then connect to it by name).
+    pub fn create_vault(&self, name: &str) -> Result<()> {
+        check_vault(name)?;
+        let db = self.db.lock().unwrap();
+        let exists: bool = db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM vaults WHERE name = ?1) OR EXISTS (SELECT 1 FROM files WHERE vault = ?1)",
+            [name],
+            |r| r.get(0),
+        )?;
+        if exists {
+            return Err(Error::BadRequest(format!("A vault named {name} already exists")));
+        }
+        db.execute("INSERT INTO vaults (name, created_at) VALUES (?1, ?2)", params![name, now()])?;
+        Ok(())
+    }
+
+    /// Search every vault; hits carry their vault name. At most 50 of each kind in total.
+    pub fn search_all(&self, q: &str, exact: bool) -> Result<SearchAllResult> {
+        let (mut names, mut content) = (Vec::new(), Vec::new());
+        for v in self.vaults()? {
+            let (n, c) = self.search(&v.name, q, exact)?;
+            names.extend(n.into_iter().map(|f| (v.name.clone(), f)));
+            content.extend(c.into_iter().map(|(p, snip)| (v.name.clone(), p, snip)));
+        }
+        names.truncate(50);
+        content.truncate(50);
+        Ok((names, content))
     }
 
     /// Live (not deleted) files of a vault with who/when changed them last.
@@ -888,6 +927,17 @@ fn index_search(
         }
     }
     Ok(())
+}
+
+/// Like SearchResult, with the vault of every hit.
+pub type SearchAllResult = (Vec<(String, FileInfo)>, Vec<(String, String, String)>);
+
+pub struct VaultInfo {
+    pub name: String,
+    pub files: u64,
+    pub size: u64,
+    /// Last change; `None` for a vault without files yet.
+    pub changed_at: Option<i64>,
 }
 
 /// (file-name hits, content hits as (path, snippet))

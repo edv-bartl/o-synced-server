@@ -65,6 +65,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/admin/api/settings", get(get_settings).post(set_settings))
         .route("/admin/api/starter-vault", get(crate::starter::starter_vault))
         .route("/admin/api/overview", get(overview))
+        .route("/admin/api/vaults", post(create_vault))
+        .route("/admin/api/search", get(search_all))
         .route("/admin/api/vaults/{vault}/files", get(files))
         .route("/admin/api/vaults/{vault}/history", get(history))
         .route("/admin/api/vaults/{vault}/search", get(search))
@@ -289,7 +291,8 @@ async fn set_settings(
 struct VaultOut {
     name: String,
     files: u64,
-    changed_at: i64,
+    size: u64,
+    changed_at: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -306,8 +309,10 @@ struct ChangeOut {
 async fn overview(State(app): State<Arc<App>>, _a: Admin) -> Result<Json<serde_json::Value>, Error> {
     let search = app.store.search_mode().as_str();
     let (vaults, recent) = blocking(move || Ok((app.store.vaults()?, app.store.recent(30)?))).await?;
-    let vaults: Vec<VaultOut> =
-        vaults.into_iter().map(|(name, files, changed_at)| VaultOut { name, files, changed_at }).collect();
+    let vaults: Vec<VaultOut> = vaults
+        .into_iter()
+        .map(|v| VaultOut { name: v.name, files: v.files, size: v.size, changed_at: v.changed_at })
+        .collect();
     let recent: Vec<ChangeOut> = recent
         .into_iter()
         .map(|(vault, r)| ChangeOut {
@@ -396,6 +401,49 @@ async fn search(
         .collect();
     let content: Vec<serde_json::Value> =
         content.into_iter().map(|(path, snippet)| json!({"path": path, "snippet": snippet})).collect();
+    Ok(Json(json!({"names": names, "content": content, "search": search_mode})))
+}
+
+#[derive(Deserialize)]
+struct CreateVaultReq {
+    name: String,
+}
+
+async fn create_vault(
+    State(app): State<Arc<App>>,
+    _a: Admin,
+    Json(req): Json<CreateVaultReq>,
+) -> Result<Response, Error> {
+    let name = req.name.trim().to_string();
+    let n = name.clone();
+    blocking(move || app.store.create_vault(&n)).await?;
+    tracing::info!("vault {name} created");
+    Ok((StatusCode::CREATED, Json(json!({"name": name}))).into_response())
+}
+
+#[derive(Deserialize)]
+struct SearchAllQ {
+    q: String,
+    #[serde(default)]
+    mode: Option<String>,
+}
+
+async fn search_all(
+    State(app): State<Arc<App>>,
+    _a: Admin,
+    Query(q): Query<SearchAllQ>,
+) -> Result<Json<serde_json::Value>, Error> {
+    let exact = q.mode.as_deref() != Some("words");
+    let search_mode = app.store.search_mode().as_str();
+    let (names, content) = blocking(move || app.store.search_all(&q.q, exact)).await?;
+    let names: Vec<serde_json::Value> = names
+        .into_iter()
+        .map(|(vault, f)| json!({"vault": vault, "path": f.path, "device": f.device, "at": f.changed_at, "size": f.size}))
+        .collect();
+    let content: Vec<serde_json::Value> = content
+        .into_iter()
+        .map(|(vault, path, snippet)| json!({"vault": vault, "path": path, "snippet": snippet}))
+        .collect();
     Ok(Json(json!({"names": names, "content": content, "search": search_mode})))
 }
 

@@ -639,3 +639,93 @@ fn search_mode_switchable_unless_fixed() {
     assert!(st.set_search_mode(SearchMode::Text).is_err());
     assert_eq!(st.search("main", "zert", false).unwrap().1.len(), 1, "index rebuilt on start");
 }
+
+#[tokio::test]
+async fn vaults_create_list_search_all_and_starter() {
+    let s = start().await;
+    let (cookie, csrf) = s.session().await;
+    let create = |name: &'static str, with_csrf: bool| {
+        let mut r =
+            s.post("/admin/api/vaults", &cookie).header(header::ORIGIN, s.origin()).json(&json!({ "name": name }));
+        if with_csrf {
+            r = r.header("x-csrf-token", &csrf);
+        }
+        r.send()
+    };
+    assert_eq!(create("arbeit", false).await.unwrap().status(), StatusCode::FORBIDDEN);
+    assert_eq!(create("arbeit", true).await.unwrap().status(), StatusCode::CREATED);
+    assert_eq!(create("arbeit", true).await.unwrap().status(), StatusCode::BAD_REQUEST, "duplicate");
+    assert_eq!(create("böse name", true).await.unwrap().status(), StatusCode::BAD_REQUEST, "invalid name");
+
+    // Files in two vaults: "main" by upload, "arbeit" (created empty first).
+    let token = paired_token(&s, &cookie, &csrf, "t").await;
+    for (vault, path, body) in
+        [("main", "privat.md", "Mailserver privat\n"), ("arbeit", "kunde.md", "Mailserver beim Kunden\n")]
+    {
+        let r = s
+            .http
+            .put(format!("{}/v1/{vault}/file?path={path}&base_rev=0", s.url))
+            .bearer_auth(&token)
+            .body(body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+    assert_eq!(create("leer", true).await.unwrap().status(), StatusCode::CREATED);
+
+    let o: Value = s
+        .http
+        .get(format!("{}/admin/api/overview", s.url))
+        .header(header::COOKIE, &cookie)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let vaults: Vec<(String, u64, bool)> = o["vaults"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| (v["name"].as_str().unwrap().to_string(), v["files"].as_u64().unwrap(), v["changed_at"].is_null()))
+        .collect();
+    assert_eq!(vaults, [("arbeit".into(), 1, false), ("leer".into(), 0, true), ("main".into(), 1, false)]);
+
+    let r: Value = s
+        .http
+        .get(format!("{}/admin/api/search", s.url))
+        .query(&[("q", "mailserver")])
+        .header(header::COOKIE, &cookie)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let mut hits: Vec<String> = r["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| format!("{}/{}", c["vault"].as_str().unwrap(), c["path"].as_str().unwrap()))
+        .collect();
+    hits.sort();
+    assert_eq!(hits, ["arbeit/kunde.md", "main/privat.md"]);
+    let r = s.http.get(format!("{}/admin/api/search?q=x", s.url)).send().await.unwrap();
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+
+    // Starter vault for the chosen vault: folder name and vault in the plugin config.
+    let zip = s
+        .http
+        .get(format!("{}/admin/api/starter-vault?vault=arbeit&name=arbeit", s.url))
+        .header(header::COOKIE, &cookie)
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    let text = String::from_utf8_lossy(&zip);
+    assert!(text.contains("arbeit/.obsidian/plugins/osynced/data.json"), "folder and plugin id");
+    assert!(text.contains("\"vault\": \"arbeit\""), "vault preset");
+}
