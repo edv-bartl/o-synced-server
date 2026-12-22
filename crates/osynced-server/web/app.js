@@ -126,6 +126,7 @@ const TEXTS = {
       "set.pwMismatch": "The two new passwords don't match.",
       "set.pwChanged": "Password changed. All other sessions have been signed out.",
       "error": "Error:",
+      "vaults": "Vaults",
       "vault.empty": "empty",
       "vault.new": "New vault",
       "vault.namePh": "name, e.g. work",
@@ -245,6 +246,7 @@ const TEXTS = {
       "set.pwMismatch": "Die beiden neuen Passwörter stimmen nicht überein.",
       "set.pwChanged": "Passwort geändert. Alle anderen Sitzungen wurden abgemeldet.",
       "error": "Fehler:",
+      "vaults": "Vaults",
       "vault.empty": "leer",
       "vault.new": "Neuer Vault",
       "vault.namePh": "Name, z. B. arbeit",
@@ -370,14 +372,8 @@ async function showOverview() {
   const o = await api("GET", "/admin/api/overview");
   cache.search = o.search;
   cache.vaults = o.vaults.map((v) => v.name);
-  const cards = o.vaults.map((v) => `<a class="card panel" href="#/v/${enc(v.name)}"><b>${esc(v.name)}</b>
-      <div class="muted small">${filesText(v.files)} · ${esc(size(v.size))}</div>
-      <div class="muted small">${v.changed_at ? whenHtml(v.changed_at) : esc(tr("vault.empty"))}</div></a>`).join("");
-  const newVault = `<form id="nv" class="card panel" style="display:flex;flex-direction:column;gap:8px">
-      <b>${tr("vault.new")}</b>
-      <input type="text" id="nvn" placeholder="${tr("vault.namePh")}" maxlength="64" pattern="[A-Za-z0-9_\\-]+" required title="${tr("vault.nameRule")}">
-      <div class="row"><button class="primary" type="submit">${tr("vault.create")}</button></div>
-      <div class="err" id="nverr"></div></form>`;
+  const vaultRows = o.vaults.map((v) => `<a class="item" href="#/v/${enc(v.name)}"><span class="name">🗄 <b>${esc(v.name)}</b></span>
+      <span class="meta">${filesText(v.files)} · ${esc(size(v.size))} · ${v.changed_at ? esc(when(v.changed_at)) : esc(tr("vault.empty"))}</span></a>`).join("");
   const recent = o.recent.map((c) => `<tr>
       <td>${c.deleted ? `<span class="muted">${esc(c.path)}</span>` : `<a href="${fileUrl(c.vault, c.path)}">${esc(c.path)}</a>`}
         ${c.deleted ? `<span class="tag red">${tr("tag.deleted")}</span>` : ""}${c.merged ? `<span class="tag">${tr("tag.merged")}</span>` : ""}</td>
@@ -388,8 +384,7 @@ async function showOverview() {
       ${o.vaults.length > 1 ? `<select id="ov" style="${sel}"><option value="">${tr("search.allVaults")}</option>${o.vaults.map((v) => `<option value="${esc(v.name)}">${esc(v.name)}</option>`).join("")}</select>` : ""}
       <button class="primary" type="submit">${tr("search.button")}</button></form>` : "";
   view(shell("home", `<h1>${tr("nav.home")}</h1>${search}
-    ${o.vaults.length ? "" : `<div class="panel pad muted" style="margin-bottom:12px">${tr("noData")}</div>`}
-    <div class="cards">${cards}${newVault}</div>
+    ${o.vaults.length ? `<div class="panel list" style="max-width:640px">${vaultRows}</div>` : `<div class="panel pad muted">${tr("noData")}</div>`}
     <h2>${tr("recent")}</h2>
     <div class="panel scroll"><table><thead><tr><th>${tr("th.file")}</th><th>${tr("th.vault")}</th><th>${tr("th.device")}</th><th>${tr("th.when")}</th></tr></thead>
     <tbody>${recent || `<tr><td colspan="4" class="muted">${tr("noChanges")}</td></tr>`}</tbody></table></div>`));
@@ -399,17 +394,6 @@ async function showOverview() {
     const q = document.getElementById("oq").value.trim();
     const v = o.vaults.length > 1 ? document.getElementById("ov").value : o.vaults[0].name;
     if (q) location.hash = v ? `#/v/${enc(v)}/s/${enc(q)}` : `#/search/${enc(q)}`;
-  });
-  document.getElementById("nv").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const err = document.getElementById("nverr");
-    try {
-      await api("POST", "/admin/api/vaults", { name: document.getElementById("nvn").value.trim() });
-      await showOverview();
-    } catch (x) {
-      if (x instanceof AuthError) return showLogin(tr("sessionExpired"));
-      err.textContent = x.message;
-    }
   });
 }
 
@@ -910,9 +894,21 @@ async function showPair(code) {
 
 async function showSettings() {
   const st = await api("GET", "/admin/api/settings");
+  const ov = await api("GET", "/admin/api/overview");
+  cache.vaults = ov.vaults.map((v) => v.name);
+  const vaultList = ov.vaults.map((v) => `<div class="row small" style="justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)">
+      <a href="#/v/${enc(v.name)}"><b>${esc(v.name)}</b></a><span class="muted">${filesText(v.files)} · ${esc(size(v.size))}</span></div>`).join("");
   const searchText = { off: tr("set.searchOff"), text: tr("set.searchText"), index: tr("set.searchIndex") }[st.search] || st.search;
   view(shell("settings", `<h1>${tr("set.title")}</h1>
     <div class="grid">
+    <div class="panel pad"><h2>${tr("vaults")}</h2>
+      ${vaultList || `<p class="small muted">${tr("noData")}</p>`}
+      <form id="nv" style="margin-top:12px">
+        <label class="small muted" for="nvn">${tr("vault.new")}</label>
+        <div class="row"><input type="text" id="nvn" placeholder="${tr("vault.namePh")}" maxlength="64" pattern="[A-Za-z0-9_\\-]+" required>
+          <button class="primary" type="submit">${tr("vault.create")}</button></div>
+        <div class="err" id="nverr"></div></form>
+      <p class="small muted">${tr("vault.nameRule")}</p></div>
     <div class="panel pad"><h2 style="margin-top:0">${tr("set.history")}</h2>
     <form id="kf">
       <label class="small muted" for="kd">${tr("set.keepDays")}</label>
@@ -956,6 +952,18 @@ async function showSettings() {
       err.textContent = x.message;
     } finally {
       e.submitter && (e.submitter.disabled = false);
+    }
+  });
+  document.getElementById("nv").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = document.getElementById("nverr");
+    try {
+      await api("POST", "/admin/api/vaults", { name: document.getElementById("nvn").value.trim() });
+      await showSettings();
+    } catch (x) {
+      if (x instanceof AuthError) return showLogin(tr("sessionExpired"));
+      err.style.color = "";
+      err.textContent = x.message;
     }
   });
   document.getElementById("kf").addEventListener("submit", async (e) => {
