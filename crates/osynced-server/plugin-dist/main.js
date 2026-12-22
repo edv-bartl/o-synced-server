@@ -629,32 +629,59 @@ var OSyncSettings = class extends import_obsidian2.PluginSettingTab {
     super(app, plugin);
     this.plugin = plugin;
   }
-  display() {
-    const { containerEl } = this;
+  getSettingDefinitions() {
     const s = this.plugin.data.settings;
-    containerEl.empty();
-    new import_obsidian2.Setting(containerEl).setName(t("settings.server")).setDesc(t("settings.serverDesc")).addText((t2) => t2.setValue(s.server).onChange(async (v) => {
-      s.server = v.trim();
-      await this.plugin.saveData(this.plugin.data);
-    }));
-    new import_obsidian2.Setting(containerEl).setName(t("settings.vault")).setDesc(t("settings.vaultDesc")).addText((t2) => t2.setValue(s.vault).onChange(async (v) => {
-      s.vault = v.trim();
-      await this.plugin.saveData(this.plugin.data);
-    }));
-    if (s.token) {
-      new import_obsidian2.Setting(containerEl).setName(t("settings.connected")).setDesc(t("settings.connectedDesc", { device: s.deviceName || t("settings.thisDevice"), status: this.plugin.statusText })).addButton((b) => b.setButtonText(t("settings.syncNow")).onClick(() => {
-        void this.plugin.fullSync();
-        new import_obsidian2.Notice(t("notice.syncing"));
-      })).addButton((b) => b.setButtonText(t("settings.disconnect")).setClass("mod-warning").onClick(async () => {
-        await this.plugin.unpair();
-        this.display();
-      }));
-    } else {
-      new import_obsidian2.Setting(containerEl).setName(t("settings.connect")).setDesc(t("settings.connectDesc")).addButton((b) => b.setButtonText(t("settings.connectButton")).setCta().onClick(async () => {
-        await this.plugin.pair();
-        this.display();
-      }));
-    }
+    const connected = () => !!this.plugin.data.settings.token;
+    return [
+      {
+        name: t("settings.server"),
+        desc: t("settings.serverDesc"),
+        aliases: ["url", "sync", "osynced"],
+        control: {
+          type: "text",
+          key: "server",
+          placeholder: "https://sync.example.com",
+          validate: (v) => !v || /^https:\/\//.test(v) || /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(v) ? void 0 : t("notice.needHttps")
+        }
+      },
+      {
+        name: t("settings.vault"),
+        desc: t("settings.vaultDesc"),
+        control: { type: "text", key: "vault", placeholder: "main" }
+      },
+      {
+        name: t("settings.connect"),
+        desc: t("settings.connectDesc"),
+        visible: () => !connected(),
+        action: () => void this.plugin.pair().then(() => this.update())
+      },
+      {
+        id: "status",
+        name: t("settings.connected"),
+        desc: t("settings.connectedDesc", { device: s.deviceName || t("settings.thisDevice"), status: this.plugin.statusText }),
+        visible: connected
+      },
+      {
+        name: t("settings.syncNow"),
+        visible: connected,
+        action: () => {
+          void this.plugin.fullSync();
+          new import_obsidian2.Notice(t("notice.syncing"));
+        }
+      },
+      {
+        name: t("settings.disconnect"),
+        visible: connected,
+        action: () => void this.plugin.unpair().then(() => this.update())
+      }
+    ];
+  }
+  getControlValue(key) {
+    return this.plugin.data.settings[key];
+  }
+  async setControlValue(key, value) {
+    this.plugin.data.settings[key] = typeof value === "string" ? value.trim() : value;
+    await this.plugin.saveData(this.plugin.data);
   }
 };
 var PairModal = class extends import_obsidian2.Modal {

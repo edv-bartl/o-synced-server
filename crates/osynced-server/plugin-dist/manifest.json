@@ -1,8 +1,8 @@
 {
   "id": "osynced",
   "name": "osynced",
-  "version": "0.3.0",
-  "minAppVersion": "1.8.7",
+  "version": "0.4.0",
+  "minAppVersion": "1.13.0",
   "description": "Self-hosted sync for your vault with your own server. Line-wise merge, conflicts stay inline in the note, no conflict files.",
   "author": "Robert Bartl",
   "isDesktopOnly": false,
