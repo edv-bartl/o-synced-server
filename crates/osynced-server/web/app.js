@@ -67,12 +67,17 @@ const TEXTS = {
       "dev.block": "Block",
       "dev.blockSure": "Really block?",
       "dev.title": "Devices",
-      "dev.starterTitle": "Set up a phone or a new computer",
-      "dev.starterText": "Downloads an empty Obsidian vault with osynced already set up. Unzip it, open it as a vault in Obsidian, trust the plugins, then tap “Connect” in the osynced settings.",
+      "dev.starterTitle": "Or: starter vault with everything pre-filled",
+      "dev.starterText": "An empty Obsidian vault with osynced (the community plugin, updated by Obsidian) and server and vault already filled in. Unzip it, put the folder where Obsidian keeps its vaults, open it, trust the plugins, then tap “Connect” in the osynced settings.",
       "dev.starterName": "Name of the vault folder",
       "dev.starterDefault": "Notes",
       "dev.starterButton": "Download starter vault",
-      "dev.connectHelp": "<b>Connect a new device:</b> in the Obsidian plugin enter server <code>{origin}</code> and vault <code>{vault}</code>, then click “Connect”. On a computer without Obsidian (Linux/macOS), install and connect the daemon with: <pre class='cmd'>curl -fsSL https://raw.githubusercontent.com/edv-bartl/osynced-server/main/scripts/install-osyncedd.sh | sh -s -- --server {origin} --dir ~/Notes --vault {vault}</pre> The device shows a link and a code: open the link (or enter the code below) and allow.",
+      "dev.connectHelp": "<b>Computer without Obsidian</b> (Linux/macOS, e.g. for an AI agent): install and connect the daemon with <pre class='cmd'>curl -fsSL https://raw.githubusercontent.com/edv-bartl/osynced-server/main/scripts/install-osyncedd.sh | sh -s -- --server {origin} --dir ~/Notes --vault {vault}</pre> The device shows a link and a code: open the link (or enter the code) and allow.",
+      "dev.vaultFor": "Vault for the new device",
+      "dev.catalogTitle": "Obsidian (desktop or phone)",
+      "dev.catalogText": "Install <b>osynced</b> from Obsidian's community plugins. In its settings enter server <code>{origin}</code> and vault <code>{vault}</code>, then click “Connect” and allow the device here.",
+      "dev.catalogOpen": "Open in Obsidian",
+      "dev.catalogWeb": "Plugin page",
       "dev.enterCode": "Enter pairing code",
       "th.lastSeen": "Last seen",
       "th.since": "Connected since",
@@ -181,12 +186,17 @@ const TEXTS = {
       "dev.block": "Sperren",
       "dev.blockSure": "Wirklich sperren?",
       "dev.title": "Geräte",
-      "dev.starterTitle": "Handy oder neuen Rechner einrichten",
-      "dev.starterText": "Lädt einen leeren Obsidian-Vault mit fertig eingerichtetem osynced herunter. Entpacken, in Obsidian als Vault öffnen, Erweiterungen vertrauen, in den osynced-Einstellungen auf „Verbinden“ tippen.",
+      "dev.starterTitle": "Oder: Start-Vault mit allem vorausgefüllt",
+      "dev.starterText": "Ein leerer Obsidian-Vault mit osynced (das Community-Plugin, Obsidian hält es aktuell), Server und Vault schon eingetragen. Entpacken, den Ordner dorthin legen, wo Obsidian seine Vaults hat, öffnen, Erweiterungen vertrauen, in den osynced-Einstellungen auf „Verbinden“ tippen.",
       "dev.starterName": "Name des Vault-Ordners",
       "dev.starterDefault": "Notizen",
       "dev.starterButton": "Start-Vault herunterladen",
-      "dev.connectHelp": "<b>Neues Gerät verbinden:</b> Im Obsidian-Plugin Server <code>{origin}</code> und Vault <code>{vault}</code> eintragen, dann „Verbinden“. Auf einem Rechner ohne Obsidian (Linux/macOS) den Daemon installieren und verbinden: <pre class='cmd'>curl -fsSL https://raw.githubusercontent.com/edv-bartl/osynced-server/main/scripts/install-osyncedd.sh | sh -s -- --server {origin} --dir ~/Notizen --vault {vault}</pre> Das Gerät zeigt einen Link und einen Code: Link öffnen (oder Code unten eingeben) und zulassen.",
+      "dev.connectHelp": "<b>Rechner ohne Obsidian</b> (Linux/macOS, z. B. für einen KI-Agenten): Daemon installieren und verbinden mit <pre class='cmd'>curl -fsSL https://raw.githubusercontent.com/edv-bartl/osynced-server/main/scripts/install-osyncedd.sh | sh -s -- --server {origin} --dir ~/Notizen --vault {vault}</pre> Das Gerät zeigt einen Link und einen Code: Link öffnen (oder Code eingeben) und zulassen.",
+      "dev.vaultFor": "Vault für das neue Gerät",
+      "dev.catalogTitle": "Obsidian (Desktop oder Handy)",
+      "dev.catalogText": "<b>osynced</b> aus den Community-Plugins von Obsidian installieren. In dessen Einstellungen Server <code>{origin}</code> und Vault <code>{vault}</code> eintragen, „Verbinden“ klicken und das Gerät hier zulassen.",
+      "dev.catalogOpen": "In Obsidian öffnen",
+      "dev.catalogWeb": "Plugin-Seite",
       "dev.enterCode": "Kopplungscode eingeben",
       "th.lastSeen": "Zuletzt gesehen",
       "th.since": "Verbunden seit",
@@ -780,35 +790,42 @@ async function showDevices() {
   const origin = location.origin;
   cache.vaults = (await api("GET", "/admin/api/overview")).vaults.map((v) => v.name);
   const vaults = cache.vaults.length ? cache.vaults : ["main"];
-  const vault = vaults[0];
   const sel = `font:inherit;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--text)`;
-  const help = (v) => tr("dev.connectHelp", { origin: esc(origin), vault: esc(v), vaultArg: v === "main" ? "" : ` --vault ${esc(v)}` });
+  const catalog = (v) => tr("dev.catalogText", { origin: esc(origin), vault: esc(v) });
+  const help = (v) => tr("dev.connectHelp", { origin: esc(origin), vault: esc(v) });
   const rows = devs.map((d) => `<tr><td><b>${esc(d.name)}</b></td><td>${whenHtml(d.last_seen)}</td>
       <td class="muted">${esc(fullDate(d.created_at))}</td><td>${d.changes}</td>
       <td style="text-align:right"><button class="danger" data-del="${esc(d.name)}">${tr("dev.block")}</button></td></tr>`).join("");
   view(shell("devices", `<h1>${tr("dev.title")}</h1>
-    <div class="panel pad" style="margin-bottom:16px"><b>${tr("dev.starterTitle")}</b>
-      <p class="small muted" style="margin:6px 0 10px">${tr("dev.starterText")}</p>
-      <form id="sv" class="row"><select id="svv" style="${sel}" aria-label="${tr("dev.starterVault")}">${vaults.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select>
-        <input type="text" id="svn" value="${esc(vault)}" maxlength="64" style="max-width:220px" aria-label="${tr("dev.starterName")}">
-        <button class="primary" type="submit">${tr("dev.starterButton")}</button></form></div>
-    <div class="panel pad small" style="margin-bottom:16px"><div id="chelp">${help(vault)}</div>
+    <div class="row" style="margin-bottom:12px"><label class="small muted" for="dvault">${tr("dev.vaultFor")}</label>
+      <select id="dvault" style="${sel}">${vaults.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select></div>
+    <div class="grid" style="margin-bottom:16px">
+      <div class="panel pad"><h2>${tr("dev.catalogTitle")}</h2>
+        <p class="small" id="dcat">${catalog(vaults[0])}</p>
+        <div class="row"><a class="btn primary" href="obsidian://show-plugin?id=osynced">${tr("dev.catalogOpen")}</a>
+          <a class="btn" href="https://obsidian.md/plugins?id=osynced" target="_blank" rel="noopener noreferrer">${tr("dev.catalogWeb")}</a></div></div>
+      <div class="panel pad"><h2>${tr("dev.starterTitle")}</h2>
+        <p class="small muted">${tr("dev.starterText")}</p>
+        <form id="sv" class="row"><input type="text" id="svn" value="${esc(vaults[0])}" maxlength="64" style="max-width:220px" aria-label="${tr("dev.starterName")}">
+          <button class="primary" type="submit">${tr("dev.starterButton")}</button></form></div>
+    </div>
+    <div class="panel pad small" style="margin-bottom:16px"><div id="chelp">${help(vaults[0])}</div>
       <div class="row" style="margin-top:10px"><a class="btn" href="#/pair">${tr("dev.enterCode")}</a></div></div>
     <div class="panel scroll"><table><thead><tr><th>${tr("th.device")}</th><th>${tr("th.lastSeen")}</th><th>${tr("th.since")}</th><th>${tr("th.changes")}</th><th></th></tr></thead>
     <tbody>${rows || `<tr><td colspan="5" class="muted">${tr("noDevices")}</td></tr>`}</tbody></table></div>`));
   bindShell();
-  // The folder name follows the chosen vault until the user types an own one.
-  const svv = document.getElementById("svv"), svn = document.getElementById("svn");
+  // The chosen vault drives all three ways; the folder name follows it until the user types an own one.
+  const dv = document.getElementById("dvault"), svn = document.getElementById("svn");
   let nameTouched = false;
   svn.addEventListener("input", () => { nameTouched = true; });
-  svv.addEventListener("change", () => {
-    if (!nameTouched) svn.value = svv.value;
-    document.getElementById("chelp").innerHTML = help(svv.value);
+  dv.addEventListener("change", () => {
+    if (!nameTouched) svn.value = dv.value;
+    document.getElementById("dcat").innerHTML = catalog(dv.value);
+    document.getElementById("chelp").innerHTML = help(dv.value);
   });
   document.getElementById("sv").addEventListener("submit", (e) => {
     e.preventDefault();
-    const name = svn.value.trim() || svv.value;
-    location.href = `/admin/api/starter-vault?vault=${enc(svv.value)}&name=${enc(name)}`;
+    location.href = `/admin/api/starter-vault?vault=${enc(dv.value)}&name=${enc(svn.value.trim() || dv.value)}`;
   });
   document.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
     const name = b.dataset.del;

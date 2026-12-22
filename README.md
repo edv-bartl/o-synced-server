@@ -21,11 +21,12 @@ cargo test                       # Merge-Regeln, Sicherheit, End-to-End mit zwei
 docker buildx build --platform linux/arm64 -f deploy/Dockerfile -t <image> .
 ```
 
-**Neue Plugin-Version in den Server übernehmen** (für die Start-ZIP), mit osynced-plugin als
-Nachbarordner:
+**Neue Plugin-Version in den Server übernehmen** (für den Start-Vault):
 
 ```sh
-scripts/update-plugin.sh            # baut ../osynced-plugin und kopiert es nach plugin-dist/
+scripts/update-plugin.sh            # neuestes Plugin-Release von GitHub (= Katalog-Version)
+scripts/update-plugin.sh 0.3.0      # bestimmte Version
+scripts/update-plugin.sh --local    # stattdessen ../osynced-plugin lokal bauen
 ```
 
 Node wird nur zum Bauen des Plugins gebraucht, nicht für den Server.
@@ -147,9 +148,16 @@ anpassen. Mehrere Ordner: die Datei kopieren (z. B. `osyncedd-gesundheit.service
 
 ## Plugin
 
-Siehe osynced-plugin. Am einfachsten richtet man ein neues Gerät über die Weboberfläche ein:
-**Geräte → Start-Vault herunterladen** liefert einen leeren Vault mit fertig eingerichtetem
-Plugin.
+Das Obsidian-Plugin **osynced** ist im Community-Katalog von Obsidian
+([Plugin-Seite](https://obsidian.md/plugins?id=osynced), Quellcode:
+[edv-bartl/osynced-plugin](https://github.com/edv-bartl/osynced-plugin)). In Obsidian unter
+Einstellungen → Community-Plugins nach „osynced“ suchen, installieren, Server und Vault eintragen,
+„Verbinden“.
+
+Die Weboberfläche zeigt unter **Geräte** alle Wege mit den passenden Werten, inklusive eines
+**Start-Vaults** (leerer Vault mit dem Katalog-Plugin, Server und Vault vorausgefüllt).
+Dafür liegt im Server eine Kopie des veröffentlichten Plugins (`crates/osynced-server/plugin-dist/`),
+aktualisiert mit `scripts/update-plugin.sh [VERSION]` direkt aus dem Plugin-Release.
 
 ## Erster Einrichtungsweg
 
