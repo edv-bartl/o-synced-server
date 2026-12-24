@@ -68,6 +68,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/admin/api/vaults", post(create_vault))
         .route("/admin/api/search", get(search_all))
         .route("/admin/api/vaults/{vault}/files", get(files))
+        .route("/admin/api/vaults/{vault}/template", get(template_info).delete(delete_template))
         .route("/admin/api/vaults/{vault}/history", get(history))
         .route("/admin/api/vaults/{vault}/search", get(search))
         .route("/admin/api/vaults/{vault}/restore", post(restore))
@@ -250,6 +251,8 @@ async fn get_settings(State(app): State<Arc<App>>, _a: Admin) -> Result<Json<ser
     Ok(Json(json!({
         "keep_days": days, "keep_days_fixed": fixed,
         "search": search.as_str(), "search_fixed": search_fixed,
+        "version": env!("CARGO_PKG_VERSION"),
+        "commit": option_env!("OSYNCED_GIT_SHA").map(|c| c.chars().take(7).collect::<String>()),
     })))
 }
 
@@ -402,6 +405,27 @@ async fn search(
     let content: Vec<serde_json::Value> =
         content.into_iter().map(|(path, snippet)| json!({"path": path, "snippet": snippet})).collect();
     Ok(Json(json!({"names": names, "content": content, "search": search_mode})))
+}
+
+async fn template_info(
+    State(app): State<Arc<App>>,
+    _a: Admin,
+    Path(vault): Path<String>,
+) -> Result<Json<serde_json::Value>, Error> {
+    let t = blocking(move || app.store.template_info(&vault)).await?;
+    Ok(Json(match t {
+        Some(t) => json!({"files": t.files, "size": t.size, "device": t.device, "created_at": t.created_at}),
+        None => serde_json::Value::Null,
+    }))
+}
+
+async fn delete_template(
+    State(app): State<Arc<App>>,
+    _a: Admin,
+    Path(vault): Path<String>,
+) -> Result<StatusCode, Error> {
+    blocking(move || app.store.delete_template(&vault)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

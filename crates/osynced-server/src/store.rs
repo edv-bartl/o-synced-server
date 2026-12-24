@@ -2,6 +2,7 @@
 //! All writes go through one mutex, so uploads are processed strictly one after another.
 
 use crate::merge::{Labels, merge3};
+use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use osynced_proto::{Change, ChangesResponse, DeleteResponse, PutResponse, Revision, is_ignored, is_text_path};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -120,6 +121,9 @@ impl Store {
              CREATE INDEX IF NOT EXISTS revisions_path ON revisions (vault, path, rev);
              CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS vaults (name TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS templates (
+               vault TEXT PRIMARY KEY, hash TEXT NOT NULL, files INTEGER NOT NULL, size INTEGER NOT NULL,
+               device TEXT NOT NULL, created_at INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS texts (
                vault TEXT NOT NULL, path TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (vault, path));
              CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
@@ -256,7 +260,8 @@ impl Store {
                 "DELETE FROM revisions WHERE created_at < ?1 AND seq NOT IN (SELECT seq FROM files)",
                 [cutoff],
             )?;
-            let mut st = db.prepare("SELECT hash FROM revisions WHERE hash IS NOT NULL")?;
+            let mut st =
+                db.prepare("SELECT hash FROM revisions WHERE hash IS NOT NULL UNION SELECT hash FROM templates")?;
             let keep = st.query_map([], |r| r.get::<_, String>(0))?.collect::<std::result::Result<_, _>>()?;
             (revs, keep)
         };
@@ -468,6 +473,62 @@ impl Store {
         }
         db.execute("INSERT INTO vaults (name, created_at) VALUES (?1, ?2)", params![name, now()])?;
         Ok(())
+    }
+
+    // ---- settings templates (copied into starter vaults for new devices) -----------------------
+
+    /// Store a settings template for a vault (replaces the previous one). `files` are paths relative
+    /// to Obsidian's config folder.
+    pub fn set_template(&self, vault: &str, device: &str, files: &[(String, Vec<u8>)]) -> Result<TemplateInfo> {
+        check_vault(vault)?;
+        if files.len() > 5000 {
+            return Err(Error::BadRequest("too many files in template".into()));
+        }
+        for (p, _) in files {
+            check_template_path(p)?;
+        }
+        let size: u64 = files.iter().map(|(_, d)| d.len() as u64).sum();
+        let json = serde_json::to_vec(&files.iter().map(|(p, d)| (p, B64.encode(d))).collect::<Vec<_>>())?;
+        let hash = self.put_blob(&json)?;
+        let t = now();
+        self.db.lock().unwrap().execute(
+            "INSERT INTO templates (vault, hash, files, size, device, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (vault) DO UPDATE SET hash = ?2, files = ?3, size = ?4, device = ?5, created_at = ?6",
+            params![vault, hash, files.len() as u64, size, device, t],
+        )?;
+        Ok(TemplateInfo { files: files.len() as u64, size, device: device.to_string(), created_at: t })
+    }
+
+    pub fn template_info(&self, vault: &str) -> Result<Option<TemplateInfo>> {
+        Ok(self
+            .db
+            .lock()
+            .unwrap()
+            .query_row("SELECT files, size, device, created_at FROM templates WHERE vault = ?1", [vault], |r| {
+                Ok(TemplateInfo { files: r.get(0)?, size: r.get(1)?, device: r.get(2)?, created_at: r.get(3)? })
+            })
+            .optional()?)
+    }
+
+    /// The template's files (path relative to the config folder, content).
+    pub fn template_files(&self, vault: &str) -> Result<Option<ConfigFiles>> {
+        let hash: Option<String> = self
+            .db
+            .lock()
+            .unwrap()
+            .query_row("SELECT hash FROM templates WHERE vault = ?1", [vault], |r| r.get(0))
+            .optional()?;
+        let Some(hash) = hash else { return Ok(None) };
+        let entries: Vec<(String, String)> = serde_json::from_slice(&self.get_blob(&hash)?)?;
+        let files = entries
+            .into_iter()
+            .map(|(p, d)| B64.decode(d).map(|d| (p, d)).map_err(|e| Error::Internal(e.to_string())))
+            .collect::<Result<_>>()?;
+        Ok(Some(files))
+    }
+
+    pub fn delete_template(&self, vault: &str) -> Result<bool> {
+        Ok(self.db.lock().unwrap().execute("DELETE FROM templates WHERE vault = ?1", [vault])? > 0)
     }
 
     /// Search every vault; hits carry their vault name. At most 50 of each kind in total.
@@ -931,6 +992,31 @@ fn index_search(
 
 /// Like SearchResult, with the vault of every hit.
 pub type SearchAllResult = (Vec<(String, FileInfo)>, Vec<(String, String, String)>);
+
+/// Files of a settings template: (path relative to the config folder, content).
+pub type ConfigFiles = Vec<(String, Vec<u8>)>;
+
+pub struct TemplateInfo {
+    pub files: u64,
+    pub size: u64,
+    pub device: String,
+    pub created_at: i64,
+}
+
+/// Template paths are relative to Obsidian's config folder. Never per-device window state, never
+/// osynced's own data (device token).
+pub fn check_template_path(p: &str) -> Result<()> {
+    let ok = !p.is_empty()
+        && p.len() <= 300
+        && !p.starts_with('/')
+        && !p.contains('\\')
+        && !p.contains('\0')
+        && !p.split('/').any(|c| c.is_empty() || c == "." || c == ".." || c.starts_with('.'))
+        && !p.starts_with("workspace")
+        && !p.starts_with("plugins/osynced/")
+        && !p.starts_with("plugins/o-sync/");
+    if ok { Ok(()) } else { Err(Error::BadRequest(format!("path not allowed in a template: {p}"))) }
+}
 
 pub struct VaultInfo {
     pub name: String,

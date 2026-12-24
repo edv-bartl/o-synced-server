@@ -23,14 +23,52 @@ pub struct StarterQ {
     vault: String,
     #[serde(default)]
     name: Option<String>,
+    /// Include the vault's settings template (default: yes, if there is one).
+    #[serde(default)]
+    template: Option<bool>,
 }
 
 fn default_vault() -> String {
     "main".into()
 }
 
+#[derive(Deserialize)]
+pub struct TemplateUpload {
+    /// (path relative to the config folder, base64 content)
+    files: Vec<TemplateFile>,
+}
+
+#[derive(Deserialize)]
+pub struct TemplateFile {
+    path: String,
+    data: String,
+}
+
+/// `PUT /v1/{vault}/template` from a paired device: replace the vault's settings template.
+pub async fn put_template(
+    State(app): State<Arc<App>>,
+    crate::Device(device): crate::Device,
+    axum::extract::Path(vault): axum::extract::Path<String>,
+    axum::Json(up): axum::Json<TemplateUpload>,
+) -> Result<Response, crate::store::Error> {
+    use base64::Engine as _;
+    let files = up
+        .files
+        .into_iter()
+        .map(|f| {
+            base64::engine::general_purpose::STANDARD
+                .decode(f.data)
+                .map(|d| (f.path, d))
+                .map_err(|_| crate::store::Error::BadRequest("invalid base64".into()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let info = crate::blocking(move || app.store.set_template(&vault, &device, &files)).await?;
+    tracing::info!("settings template saved by {} ({} files)", info.device, info.files);
+    Ok(axum::Json(json!({"files": info.files, "size": info.size})).into_response())
+}
+
 pub async fn starter_vault(
-    State(_app): State<Arc<App>>,
+    State(app): State<Arc<App>>,
     _a: Admin,
     headers: HeaderMap,
     Query(q): Query<StarterQ>,
@@ -61,13 +99,31 @@ pub async fn starter_vault(
     let server = crate::pair::base_url(&headers);
     let data = json!({"settings": {"server": server, "vault": q.vault, "token": "", "deviceName": ""}});
     let p = format!("{folder}/.obsidian/plugins/osynced");
-    let files: Vec<(String, Vec<u8>)> = vec![
-        (format!("{folder}/.obsidian/community-plugins.json"), br#"["osynced"]"#.to_vec()),
+    // Settings template of this vault first (if any and wanted); osynced's own files win.
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut enabled: Vec<String> = Vec::new();
+    if q.template.unwrap_or(true) {
+        let a = app.clone();
+        let v = q.vault.clone();
+        if let Some(tpl) = crate::blocking(move || a.store.template_files(&v)).await? {
+            for (path, data) in tpl {
+                if path == "community-plugins.json" {
+                    enabled = serde_json::from_slice(&data).unwrap_or_default();
+                } else if !path.starts_with("plugins/osynced/") {
+                    files.push((format!("{folder}/.obsidian/{path}"), data));
+                }
+            }
+        }
+    }
+    enabled.retain(|id| id != "osynced" && id != "o-sync");
+    enabled.push("osynced".into());
+    files.extend([
+        (format!("{folder}/.obsidian/community-plugins.json"), serde_json::to_vec_pretty(&enabled).unwrap()),
         (format!("{p}/main.js"), PLUGIN_MAIN.as_bytes().to_vec()),
         (format!("{p}/manifest.json"), PLUGIN_MANIFEST.as_bytes().to_vec()),
         (format!("{p}/styles.css"), PLUGIN_STYLES.as_bytes().to_vec()),
         (format!("{p}/data.json"), serde_json::to_vec_pretty(&data).unwrap()),
-    ];
+    ]);
     let zip = zip_store(&files);
     let mut r = ([(header::CONTENT_TYPE, "application/zip")], zip).into_response();
     // ASCII fallback + RFC 5987 UTF-8 name.

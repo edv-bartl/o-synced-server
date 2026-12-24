@@ -38,6 +38,7 @@ pub fn router(store: Store, max_body: usize) -> Router {
         .route("/v1/{vault}/history", get(history))
         .route("/v1/{vault}/file", axum::routing::put(put_file).delete(delete_file))
         .route("/v1/{vault}/ws", get(ws))
+        .route("/v1/{vault}/template", axum::routing::put(starter::put_template))
         .route("/health", get(|| async { "ok" }))
         .merge(admin::routes().merge(pair::routes()).layer(axum::middleware::map_response(admin::security_headers)))
         .layer(DefaultBodyLimit::max(max_body))

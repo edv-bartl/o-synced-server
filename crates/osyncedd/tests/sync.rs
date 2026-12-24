@@ -249,3 +249,20 @@ fn old_state_dir_is_migrated() {
     assert!(!dir.path().join(".osync").exists());
     assert_eq!(osyncedd::load_token(dir.path()).as_deref(), Some("abc"));
 }
+
+#[test]
+fn reading_a_file_is_not_a_change() {
+    use notify::EventKind;
+    use notify::event::{AccessKind, AccessMode, CreateKind, DataChange, MetadataKind, ModifyKind, RemoveKind};
+    use osyncedd::is_content_event;
+    // inotify on Linux reports these when the daemon itself reads a file to hash it.
+    assert!(!is_content_event(&EventKind::Access(AccessKind::Open(AccessMode::Any))));
+    assert!(!is_content_event(&EventKind::Access(AccessKind::Read)));
+    assert!(!is_content_event(&EventKind::Access(AccessKind::Close(AccessMode::Read))));
+    assert!(!is_content_event(&EventKind::Modify(ModifyKind::Metadata(MetadataKind::AccessTime))));
+    // Real changes.
+    assert!(is_content_event(&EventKind::Access(AccessKind::Close(AccessMode::Write))));
+    assert!(is_content_event(&EventKind::Modify(ModifyKind::Data(DataChange::Content))));
+    assert!(is_content_event(&EventKind::Create(CreateKind::File)));
+    assert!(is_content_event(&EventKind::Remove(RemoveKind::File)));
+}

@@ -103,6 +103,7 @@ const TEXTS = {
       "pair.done": "<b>“{name}” is connected.</b> The device will sync within a few seconds.",
       "pair.deniedDone": "Request denied.",
       "set.title": "Settings",
+      "set.version": "Server version",
       "set.history": "History",
       "set.keepDays": "Keep old versions (days)",
       "set.save": "Save",
@@ -223,6 +224,7 @@ const TEXTS = {
       "pair.done": "<b>„{name}“ ist verbunden.</b> Das Gerät synchronisiert in wenigen Sekunden.",
       "pair.deniedDone": "Anfrage abgelehnt.",
       "set.title": "Einstellungen",
+      "set.version": "Server-Version",
       "set.history": "Verlauf",
       "set.keepDays": "Alte Versionen aufheben (Tage)",
       "set.save": "Speichern",
@@ -899,7 +901,9 @@ async function showSettings() {
   const vaultList = ov.vaults.map((v) => `<div class="row small" style="justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)">
       <a href="#/v/${enc(v.name)}"><b>${esc(v.name)}</b></a><span class="muted">${filesText(v.files)} · ${esc(size(v.size))}</span></div>`).join("");
   const searchText = { off: tr("set.searchOff"), text: tr("set.searchText"), index: tr("set.searchIndex") }[st.search] || st.search;
+  const ver = `osynced-server ${esc(st.version)}${st.commit ? ` (${esc(st.commit)})` : ""}`;
   view(shell("settings", `<h1>${tr("set.title")}</h1>
+    <p class="small muted" style="margin:-8px 0 16px">${tr("set.version")}: <code>${ver}</code></p>
     <div class="grid">
     <div class="panel pad"><h2>${tr("vaults")}</h2>
       ${vaultList || `<p class="small muted">${tr("noData")}</p>`}

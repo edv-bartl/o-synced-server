@@ -1,6 +1,9 @@
 FROM rust:1-slim AS build
 WORKDIR /src
 COPY . .
+# Commit shown in the web interface (set by CI; empty for local builds).
+ARG GIT_SHA=""
+ENV OSYNCED_GIT_SHA=$GIT_SHA
 RUN cargo build --locked --release -p osynced-server
 
 FROM debian:stable-slim

@@ -15,6 +15,15 @@ const DEBOUNCE: Duration = Duration::from_millis(1000);
 const MAX_DELAY: Duration = Duration::from_secs(5);
 /// Pull this often even without a WebSocket notification.
 const POLL: Duration = Duration::from_secs(30);
+/// Event brake: this many file events within BRAKE_WINDOW without a single transfer means
+/// something is looping; pause and rescan instead of burning CPU.
+const BRAKE_EVENTS: u64 = 2000;
+const BRAKE_WINDOW: Duration = Duration::from_secs(60);
+const BRAKE_PAUSE: Duration = Duration::from_secs(30);
+/// How often to log a stats line.
+const STATS: Duration = Duration::from_secs(3600);
+/// Size of the event queue.
+const QUEUE: usize = 10_000;
 /// Full rescan of the folder (safety net for missed file events).
 const RESCAN: Duration = Duration::from_secs(600);
 
@@ -74,6 +83,7 @@ enum Ev {
     Local(PathBuf),
     Pull,
     Rescan,
+    Stats,
 }
 
 #[tokio::main]
@@ -163,13 +173,22 @@ async fn run(
         return Ok(());
     }
 
-    let (tx, mut rx) = mpsc::unbounded_channel::<Ev>();
+    // Bounded queue: if file events ever arrive faster than they are handled, drop them and do one
+    // full rescan instead of piling up memory.
+    let (tx, mut rx) = mpsc::channel::<Ev>(QUEUE);
+    let overflow = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     let wtx = tx.clone();
+    let wover = overflow.clone();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(ev) = res {
+            if !osyncedd::is_content_event(&ev.kind) {
+                return;
+            }
             for p in ev.paths {
-                let _ = wtx.send(Ev::Local(p));
+                if wtx.try_send(Ev::Local(p)).is_err() {
+                    wover.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
             }
         }
     })?;
@@ -180,25 +199,36 @@ async fn run(
     tokio::spawn(async move {
         let mut poll = tokio::time::interval(POLL);
         let mut rescan = tokio::time::interval(RESCAN);
+        let mut stats = tokio::time::interval(STATS);
         poll.tick().await;
         rescan.tick().await;
+        stats.tick().await;
         loop {
             tokio::select! {
-                _ = poll.tick() => { let _ = ttx.send(Ev::Pull); }
-                _ = rescan.tick() => { let _ = ttx.send(Ev::Rescan); }
+                _ = poll.tick() => { let _ = ttx.send(Ev::Pull).await; }
+                _ = rescan.tick() => { let _ = ttx.send(Ev::Rescan).await; }
+                _ = stats.tick() => { let _ = ttx.send(Ev::Stats).await; }
             }
         }
     });
 
     // Paths that failed (server down, throttled, ...) are retried on the next poll.
     let mut failed: BTreeSet<String> = BTreeSet::new();
+    // Stats since the last stats line, and the event brake's window.
+    let (mut stat_events, mut stat_base) = (0u64, engine.stats);
+    let (mut brake_start, mut brake_events, mut brake_base) = (Instant::now(), 0u64, engine.stats.transfers());
     while let Some(first) = rx.recv().await {
         let mut local: BTreeSet<String> = BTreeSet::new();
-        let (mut pull, mut rescan) = (false, false);
+        let (mut pull, mut rescan, mut stats) = (false, false, false);
+        let mut events = 0u64;
         let mut take = |ev: Ev, local: &mut BTreeSet<String>| match ev {
-            Ev::Local(p) => local.extend(engine.expand(&p).unwrap_or_default()),
+            Ev::Local(p) => {
+                events += 1;
+                local.extend(engine.expand(&p).unwrap_or_default())
+            }
             Ev::Pull => pull = true,
             Ev::Rescan => rescan = true,
+            Ev::Stats => stats = true,
         };
         take(first, &mut local);
         let start = Instant::now();
@@ -211,6 +241,40 @@ async fn run(
             }
         }
 
+        stat_events += events;
+        if stats {
+            let d = engine.stats;
+            tracing::info!(
+                "stats (last hour): {stat_events} file events, {} uploads, {} downloads, {} deletions{}",
+                d.uploads - stat_base.uploads,
+                d.downloads - stat_base.downloads,
+                d.deletes - stat_base.deletes,
+                rss().map(|kb| format!(", memory {} MB", kb / 1024)).unwrap_or_default()
+            );
+            (stat_events, stat_base) = (0, d);
+        }
+
+        // Event brake: lots of file events but nothing ever changes → something is looping.
+        if brake_start.elapsed() >= BRAKE_WINDOW {
+            (brake_start, brake_events, brake_base) = (Instant::now(), 0, engine.stats.transfers());
+        }
+        brake_events += events;
+        if brake_events > BRAKE_EVENTS && engine.stats.transfers() == brake_base {
+            tracing::warn!(
+                "{brake_events} file events within a minute but nothing to transfer: pausing {}s, then a full rescan",
+                BRAKE_PAUSE.as_secs()
+            );
+            tokio::time::sleep(BRAKE_PAUSE).await;
+            while rx.try_recv().is_ok() {} // drop what piled up; the rescan covers it
+            (brake_start, brake_events, brake_base) = (Instant::now(), 0, engine.stats.transfers());
+            local.clear();
+            rescan = true;
+        }
+
+        if overflow.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            tracing::warn!("too many file events at once; doing a full rescan instead");
+            rescan = true;
+        }
         if rescan {
             match engine.sync_all().await {
                 Ok(()) => failed.clear(),
@@ -251,7 +315,7 @@ async fn run(
 }
 
 /// Listen for "something changed" notifications; reconnect with backoff.
-async fn websocket(url: String, token: String, tx: mpsc::UnboundedSender<Ev>) {
+async fn websocket(url: String, token: String, tx: mpsc::Sender<Ev>) {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     let mut backoff = Duration::from_secs(1);
     loop {
@@ -273,14 +337,14 @@ async fn websocket(url: String, token: String, tx: mpsc::UnboundedSender<Ev>) {
                 while let Some(msg) = ws.next().await {
                     match msg {
                         Ok(m) if m.is_text() => {
-                            let _ = tx.send(Ev::Pull);
+                            let _ = tx.send(Ev::Pull).await;
                         }
                         Ok(_) => {}
                         Err(_) => break,
                     }
                 }
                 tracing::warn!("live updates disconnected");
-                let _ = tx.send(Ev::Pull);
+                let _ = tx.send(Ev::Pull).await;
             }
             Err(e) => tracing::debug!("websocket: {e}"),
         }
@@ -298,4 +362,16 @@ fn hostname() -> String {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "computer".into())
+}
+
+/// Resident memory in kB (Linux); None elsewhere.
+fn rss() -> Option<u64> {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()?
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
 }

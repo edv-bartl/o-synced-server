@@ -21,6 +21,8 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 
 [dev-dependencies]
+base64 = "0.23.1"
+notify = "9.0.1"
 osynced-server = { path = "../osynced-server" }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "query", "form"] }
 serde_json = "1.0.157"

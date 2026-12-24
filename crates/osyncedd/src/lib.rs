@@ -11,7 +11,22 @@ use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+/// What the engine transferred since it started (for stats and the event brake).
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Stats {
+    pub uploads: u64,
+    pub downloads: u64,
+    pub deletes: u64,
+}
+
+impl Stats {
+    pub fn transfers(&self) -> u64 {
+        self.uploads + self.downloads + self.deletes
+    }
+}
+
 pub struct Engine {
+    pub stats: Stats,
     root: PathBuf,
     server: String,
     vault: String,
@@ -58,6 +73,7 @@ impl Engine {
             }
         }
         Ok(Engine {
+            stats: Stats::default(),
             root,
             server: server.trim_end_matches('/').to_string(),
             vault: vault.to_string(),
@@ -231,6 +247,7 @@ impl Engine {
                 let r: PutResponse = r.error_for_status()?.json().await?;
                 if r.hash == hash {
                     self.set_state(rel, r.rev, Some(&hash))?;
+                    self.stats.uploads += 1;
                     tracing::info!("↑ {rel} (rev {})", r.rev);
                 } else {
                     // Server merged: write the result back, unless the file changed meanwhile.
@@ -246,6 +263,7 @@ impl Engine {
                     } else {
                         let note =
                             if r.conflicts > 0 { format!(", {} conflict(s)", r.conflicts) } else { String::new() };
+                        self.stats.uploads += 1;
                         tracing::info!("↕ {rel} merged (rev {}{note})", r.rev);
                     }
                 }
@@ -264,6 +282,7 @@ impl Engine {
                 let r: DeleteResponse = r.error_for_status()?.json().await?;
                 if r.deleted {
                     self.set_state(rel, r.rev, None)?;
+                    self.stats.deletes += 1;
                     tracing::info!("✕ {rel}");
                 } else if let Some(h) = r.hash {
                     // Edited elsewhere in the meantime: the edit wins, restore the file.
@@ -272,6 +291,7 @@ impl Engine {
                         return Ok(Pushed::Retry);
                     }
                     self.set_state(rel, r.rev, Some(&h))?;
+                    self.stats.downloads += 1;
                     tracing::info!("↓ {rel} restored (edited elsewhere, rev {})", r.rev);
                 }
                 Ok(Pushed::Ok)
@@ -333,12 +353,14 @@ impl Engine {
                     remove_empty_parents(&abs, &self.root);
                 }
                 self.set_state(&c.path, c.rev, None)?;
+                self.stats.deletes += 1;
                 tracing::info!("✕ {} (remote)", c.path);
             }
             Some(h) => {
                 let data = self.blob(h).await?;
                 if write_atomic(&abs, &data, local.as_deref())? {
                     self.set_state(&c.path, c.rev, Some(h))?;
+                    self.stats.downloads += 1;
                     tracing::info!("↓ {} (rev {})", c.path, c.rev);
                 } else {
                     dirty.push(c.path.clone());
@@ -407,6 +429,20 @@ fn walk(dir: &Path, f: &mut impl FnMut(&Path)) -> Result<()> {
 }
 
 // ---- pairing ---------------------------------------------------------------------------------
+
+/// Whether a file-system event can mean changed content. Opening or reading a file is not a
+/// change; on Linux inotify reports those too, and the daemon reads files itself to hash them, so
+/// reacting to them would make it trigger itself forever.
+pub fn is_content_event(kind: &notify::EventKind) -> bool {
+    use notify::EventKind;
+    use notify::event::{AccessKind, AccessMode, ModifyKind};
+    match kind {
+        EventKind::Access(AccessKind::Close(AccessMode::Write)) => true, // a write finished
+        EventKind::Access(_) => false,                                   // open, read, close after read
+        EventKind::Modify(ModifyKind::Metadata(_)) => false,             // permissions, timestamps
+        _ => true,
+    }
+}
 
 /// Folders connected before the rename to osynced kept their state in `.osync/`: move it over.
 pub fn migrate_state_dir(root: &Path) -> Result<()> {

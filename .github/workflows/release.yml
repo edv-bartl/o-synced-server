@@ -24,6 +24,7 @@ jobs:
           - { runner: ubuntu-22.04-arm, targets: "aarch64-unknown-linux-gnu", names: "linux-aarch64" }
           # Both macOS builds on one runner: macOS runners are scarce, one job queues less.
           - { runner: macos-latest, targets: "aarch64-apple-darwin x86_64-apple-darwin", names: "macos-aarch64 macos-x86_64" }
+          - { runner: windows-latest, targets: "x86_64-pc-windows-msvc", names: "windows-x86_64", ext: ".exe" }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
@@ -42,7 +43,7 @@ jobs:
             t=${targets[$i]}; n=${names[$i]}
             rustup target add "$t"
             cargo build --locked --release --target "$t" -p osyncedd -p osynced-server
-            for b in osyncedd osynced-server; do cp "target/$t/release/$b" "dist/$b-$n"; done
+            for b in osyncedd osynced-server; do cp "target/$t/release/$b${{ matrix.ext }}" "dist/$b-$n${{ matrix.ext }}"; done
           done
           ls -la dist
       - uses: actions/upload-artifact@v4

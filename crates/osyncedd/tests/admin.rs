@@ -729,3 +729,93 @@ async fn vaults_create_list_search_all_and_starter() {
     assert!(text.contains("arbeit/.obsidian/plugins/osynced/data.json"), "folder and plugin id");
     assert!(text.contains("\"vault\": \"arbeit\""), "vault preset");
 }
+
+#[tokio::test]
+async fn settings_template_into_starter_vault() {
+    use base64::Engine as _;
+    let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s);
+    let s = start().await;
+    let (cookie, csrf) = s.session().await;
+    let token = paired_token(&s, &cookie, &csrf, "mac").await;
+    let put = |files: Value| {
+        s.http.put(format!("{}/v1/main/template", s.url)).bearer_auth(&token).json(&json!({ "files": files })).send()
+    };
+
+    // Forbidden paths are rejected.
+    for bad in ["workspace.json", "plugins/osynced/data.json", "../evil", "/abs", "plugins/x/.hidden"] {
+        let r = put(json!([{ "path": bad, "data": b64("x") }])).await.unwrap();
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST, "{bad}");
+    }
+    // Without a device token: refused.
+    let r = s.http.put(format!("{}/v1/main/template", s.url)).json(&json!({"files": []})).send().await.unwrap();
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+
+    let r = put(json!([
+        { "path": "app.json", "data": b64("{\"vimMode\":true}") },
+        { "path": "community-plugins.json", "data": b64("[\"dataview\",\"o-sync\"]") },
+        { "path": "plugins/dataview/main.js", "data": b64("// dv") },
+    ]))
+    .await
+    .unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+
+    let info: Value = s
+        .http
+        .get(format!("{}/admin/api/vaults/main/template", s.url))
+        .header(header::COOKIE, &cookie)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!((info["files"].as_u64(), info["device"].as_str()), (Some(3), Some("mac")));
+
+    let starter = |extra: &str| {
+        s.http
+            .get(format!("{}/admin/api/starter-vault?vault=main&name=n{extra}", s.url))
+            .header(header::COOKIE, &cookie)
+            .send()
+    };
+    let zip = starter("").await.unwrap().bytes().await.unwrap();
+    let text = String::from_utf8_lossy(&zip);
+    assert!(text.contains("n/.obsidian/app.json") && text.contains("{\"vimMode\":true}"));
+    assert!(text.contains("n/.obsidian/plugins/dataview/main.js"));
+    assert!(
+        text.contains("\"dataview\",\n  \"osynced\""),
+        "plugin list merged, old id dropped: {}",
+        &text[text.find("[\n").unwrap_or(0)..][..60]
+    );
+    assert!(text.contains("n/.obsidian/plugins/osynced/data.json"));
+
+    let zip = starter("&template=false").await.unwrap().bytes().await.unwrap();
+    assert!(!String::from_utf8_lossy(&zip).contains("vimMode"), "template can be left out");
+
+    // Prune must not remove the template blob.
+    let store = Store::open(s._dir.path(), true).unwrap();
+    store.prune(0, i64::MAX / 2).unwrap();
+    assert_eq!(store.template_files("main").unwrap().unwrap().len(), 3);
+
+    let r = s
+        .http
+        .delete(format!("{}/admin/api/vaults/main/template", s.url))
+        .header(header::COOKIE, &cookie)
+        .header(header::ORIGIN, s.origin())
+        .header("x-csrf-token", &csrf)
+        .header(header::CONTENT_TYPE, "application/json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::NO_CONTENT);
+    let info: Value = s
+        .http
+        .get(format!("{}/admin/api/vaults/main/template", s.url))
+        .header(header::COOKIE, &cookie)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(info.is_null());
+}
